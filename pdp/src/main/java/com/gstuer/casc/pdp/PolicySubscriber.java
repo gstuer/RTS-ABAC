@@ -24,7 +24,9 @@ import java.util.concurrent.BlockingQueue;
 /**
  * Obtains the access control policies of a policy decision point (PDP) from its policy administration and storage point
  * (PASP). A PDP requests a complete policy exchange when it starts and repeats the request until it is answered, so that
- * a PDP and a PASP can be started in any order. Afterwards, a PASP distributes the changes via incremental policy
+ * a PDP and a PASP can be started in any order. The request is not repeated while parts of an exchange arrive, as a
+ * PASP restarts a complete exchange on each request, which a large policy set would otherwise never complete.
+ * Afterwards, a PASP distributes the changes via incremental policy
  * exchanges. A policy exchange takes effect as a whole once all of its parts are received, and every part is
  * acknowledged, as a PASP repeats it otherwise.
  */
@@ -40,6 +42,8 @@ public class PolicySubscriber {
     private long currentExchange;
     private long appliedExchange;
     private volatile boolean isSynchronized;
+    private volatile long lastPartNanos;
+    private volatile boolean hasReceivedPart;
 
     /**
      * Constructs a new {@link PolicySubscriber}.
@@ -65,8 +69,13 @@ public class PolicySubscriber {
     public void requestPolicies() {
         Thread thread = new Thread(() -> {
             while (!this.isSynchronized) {
-                this.authenticationClient.signMessage(new PolicyExchangeRequestMessage(this.policyAuthority, null,
-                        System.currentTimeMillis())).ifPresent(this.messageEgress::offer);
+                // A stalled exchange is requested anew, e.g. after the PASP restarted during the exchange
+                boolean isExchangeInProgress = this.hasReceivedPart
+                        && System.nanoTime() - this.lastPartNanos < 2 * REQUEST_PERIOD.toNanos();
+                if (!isExchangeInProgress) {
+                    this.authenticationClient.signMessage(new PolicyExchangeRequestMessage(this.policyAuthority, null,
+                            System.currentTimeMillis())).ifPresent(this.messageEgress::offer);
+                }
                 try {
                     Thread.sleep(REQUEST_PERIOD.toMillis());
                 } catch (InterruptedException exception) {
@@ -91,6 +100,8 @@ public class PolicySubscriber {
         }
 
         PolicyExchange part = message.getPayload();
+        this.lastPartNanos = System.nanoTime();
+        this.hasReceivedPart = true;
         this.acknowledge(part);
         if (part.exchange() <= this.appliedExchange || part.exchange() < this.currentExchange) {
             // A repeated part or a part of a superseded policy exchange has no further effect

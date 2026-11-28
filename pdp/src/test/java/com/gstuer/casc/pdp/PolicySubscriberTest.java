@@ -82,6 +82,30 @@ public class PolicySubscriberTest {
     }
 
     /**
+     * The request is not repeated while the parts of an exchange arrive, as each request makes the PASP restart the
+     * complete exchange, which a large policy set would otherwise never complete. A stalled exchange is requested anew.
+     */
+    @Test
+    public void testRequestPausesWhileAnExchangeProgresses() throws Exception {
+        this.subscriber.requestPolicies();
+        assertInstanceOf(PolicyExchangeRequestMessage.class, this.egress.poll(TIMEOUT_SECONDS, TimeUnit.SECONDS));
+
+        // Parts of a long exchange arrive for three request periods, so that no further request must be sent
+        long end = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(3000);
+        for (int part = 0; System.nanoTime() < end; part++) {
+            this.subscriber.processVerifiedMessage(this.exchange(1, part, 1000, true, List.of(), List.of()));
+            Thread.sleep(100);
+        }
+        assertTrue(this.egress.stream().noneMatch(PolicyExchangeRequestMessage.class::isInstance),
+                "A progressing exchange must not be restarted by a repeated request.");
+
+        // The exchange stalls, so that the PDP requests it anew
+        this.egress.clear();
+        assertInstanceOf(PolicyExchangeRequestMessage.class, this.pollIgnoringAcknowledgements(),
+                "A stalled exchange has to be requested anew.");
+    }
+
+    /**
      * A complete policy exchange replaces the policy set of a PDP, so that a policy it does not state is removed, and a
      * policy it does state takes effect.
      */
