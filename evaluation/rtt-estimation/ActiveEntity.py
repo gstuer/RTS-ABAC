@@ -63,11 +63,16 @@ if __name__ == "__main__":
     # period of validity of the access decisions, as a timeout that reaches or exceeds it lets the decisions expire
     # while a lost message is awaited, so that every subsequent message faces an expired decision again.
     receiveTimeout = float(sys.argv[6]) if len(sys.argv) > 6 else 5.0
+    # Optional: seconds to wait between two measured exchanges. A pause that exceeds the idle flow timeout of the DEPs
+    # plus the period of validity lets the access decisions of both directions expire between two exchanges, so that
+    # every measured exchange captures the access request and the session initialization of both directions.
+    intermessageTimeout = float(sys.argv[7]) if len(sys.argv) > 7 else 0
     entity = ActiveEntity(destination, port)
 
     printTimed(f"Starting to estimate RTT.")
     startTime = time.time_ns()
     roundTripTimes = entity.estimateRoundTripTime(readings, receiveTimeout=receiveTimeout,
+                                                  intermessageTimeout=intermessageTimeout,
                                                   postInitializationTimeout=postInitializationTimeout)
     endTime = time.time_ns()
 
