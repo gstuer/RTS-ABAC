@@ -4,6 +4,21 @@ RTS-ABAC to the strict timing constraints inherent to the protocols employed in 
 
 If you have any further questions, please feel free to reach out to us!
 
+## Running the Components
+We run all components with real-time round-robin scheduling at priority 99 (`chrt -r 99`) and pinned to the cores 1-3 (`taskset -c 1-3`). Both settings are inherited by all threads of a JVM. The PASP, the AASP, and the PDP may share one host, each with an address of its own (see *Sharing a host* below):
+```
+sudo chrt -r 99 taskset -c 1-3 java -jar pasp.jar --authentication localhost --crypto HmacSHA512/256 --policies policies.json --bind 192.168.0.67
+sudo chrt -r 99 taskset -c 1-3 java -jar aasp.jar --authentication localhost --crypto HmacSHA512/256 --attributes attributes.json --provider 192.168.0.65
+sudo chrt -r 99 taskset -c 1-3 java -jar pdp.jar --authentication localhost --crypto HmacSHA512/256 --pasp 192.168.0.67 --bind 192.168.0.64
+sudo chrt -r 99 taskset -c 1-3 java -jar pep.jar -i eth0 -s eth1 --authorization 192.168.0.64 --authentication localhost --crypto HmacSHA512/256
+```
+A DEP optionally verifies its session initializations (`--decision-verification <incoming PDP> <outgoing PDP>`, `none` disables a direction), stops renewing a flow after an idle period other than the default of 300 s (`--idle-timeout <seconds>`), or forwards all traffic without access control (`-f`). The measurement tools of the performance analysis run with the same prefix.
+
+- **Priority:** at normal priority, a DEP thread that is delayed by other tasks of its host lets the receive buffer of its socket overflow, so that frames are lost in bursts at high frame rates. At priority 99, the components preempt all tasks of normal priority. The real-time throttling of the kernel remains active, i.e. real-time tasks cannot monopolize a core.
+- **Cores:** the components are kept off the core that handles the interrupts of the network interfaces, as the kernel processes received frames on that core (receive softirq), which a real-time task of priority 99 would otherwise delay.
+
+**Why the cores 1-3, and when this is not correct:** the kernel does not run on core 0 only, but the receive processing of a network interface runs on the core that handles its interrupts. On our Raspberry Pi 5 hosts, this is core 0 for both network interfaces, because the interrupts are delivered to the first core of their affinity mask, `irqbalance` is not running, each interface has a single receive queue, and receive packet steering (RPS) is disabled. The cores 1-3 are therefore a consequence of these defaults rather than a general rule. On other hardware, e.g. an x86 host running `irqbalance` with a multi-queue network interface, the interrupts are spread across several cores, so that `taskset -c 1-3` may pin the components onto exactly those cores. Check which cores handle the interrupts (`/proc/interrupts`, `/proc/irq/<irq>/smp_affinity_list`) and whether RPS moves the receive processing (`/sys/class/net/<interface>/queues/rx-*/rps_cpus`), and pin the components to the remaining cores. To make the separation independent of the defaults, set the affinity of the network interrupts explicitly, e.g. `echo 0 > /proc/irq/<irq>/smp_affinity_list`.
+
 ## Access Control Policies
 The access control policies are administered by a policy administration and storage point (PASP), which reads them from a JSON document and distributes them to the policy decision points (PDPs):
 ```
@@ -58,11 +73,9 @@ java -jar pdp.jar --authentication localhost --crypto HmacSHA512/256 --pasp <add
 
 **Changing policies:** the PASP observes the document. If it is changed, the PASP distributes the created, modified, and removed policies via an incremental policy exchange, and a document that is not valid is rejected and reported. An access decision stays in effect at a DEP until its period of validity elapses, so that a change takes effect within the period of validity of the decisions already issued. If a flow received the default denial because no policy matched, a new policy takes effect once that denial expires, i.e. within 60 s.
 
-**Sharing a host:** all components use the UDP ports 10000 and 10001. To run several of them on one host, assign each one an address of its own with `--bind <address>`, e.g. by adding an address to the network interface (`ip addr add 192.168.0.65/24 dev eth0`). The address also identifies the component, e.g. as `--provider` of an AASP. A DEP sends its payload exchange messages from port 10002.
+**Sharing a host:** all components use the UDP ports 10000 and 10001. To run several of them on one host, assign each one an address of its own, e.g. by adding an address to the network interface (`ip addr add 192.168.0.65/24 dev eth0`), and pass it as `--bind <address>` to a PASP or PDP. An AASP always binds to its `--provider` address, as a PDP accepts attribute values only from their provider. A DEP sends its payload exchange messages from port 10002.
 
 **Restarting:** a component generates its keys when it starts, and its peers keep the key they obtained. Stop all components before restarting one of them, and start the PASP and AASP, then the PDP, then the DEPs. A PDP and a PASP can be started in any order.
-
-The JVM of a DEP should be kept off the core that handles the interrupts of the network interfaces (`taskset -c 1-3`), as its egress thread otherwise loses capacity at high frame rates.
 
 ## Performance Analysis
 ### Run Analysis
