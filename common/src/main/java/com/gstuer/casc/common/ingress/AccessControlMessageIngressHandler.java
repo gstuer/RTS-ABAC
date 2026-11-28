@@ -16,11 +16,29 @@ import java.util.function.Consumer;
 public class AccessControlMessageIngressHandler extends IngressHandler<AccessControlMessage<?>> {
     private static final int MAX_DATAGRAM_SIZE = 65535;
 
+    private final InetAddress bindAddress;
+    // A processor constructs its type adapters once, which is too expensive to be done per message. It is shared by
+    // the threads handling the messages, as it holds no state that depends on a message.
+    private final JsonProcessor jsonProcessor = new JsonProcessor();
     private final int port;
     private DatagramSocket socket;
 
     public AccessControlMessageIngressHandler(int port, Consumer<AccessControlMessage<?>> messageConsumer) {
+        this(null, port, messageConsumer);
+    }
+
+    /**
+     * Constructs a new ingress handler that receives at a given address. Several components thereby share a host, as
+     * each of them uses an address of its own.
+     *
+     * @param bindAddress     the address to receive at, or {@code null} to receive at any address of the host
+     * @param port            the port to receive at
+     * @param messageConsumer the consumer of the received messages
+     */
+    public AccessControlMessageIngressHandler(InetAddress bindAddress, int port,
+                                              Consumer<AccessControlMessage<?>> messageConsumer) {
         super(messageConsumer);
+        this.bindAddress = bindAddress;
         this.port = port;
     }
 
@@ -28,7 +46,7 @@ public class AccessControlMessageIngressHandler extends IngressHandler<AccessCon
     public void open() {
         DatagramSocket socket;
         try {
-            socket = new DatagramSocket(new InetSocketAddress("0.0.0.0", port));
+            socket = new DatagramSocket(new InetSocketAddress(this.bindAddress, port));
             // The buffer is reused, as each datagram is copied out of it before the next one is received. An allocation
             // per datagram would occupy the garbage collector at the rate of the protected data frames.
             byte[] buffer = new byte[MAX_DATAGRAM_SIZE];
@@ -55,10 +73,9 @@ public class AccessControlMessageIngressHandler extends IngressHandler<AccessCon
 
     protected void handle(DatagramPacket datagram) {
         // Deserialize access control message transmitted
-        JsonProcessor jsonProcessor = new JsonProcessor();
         AccessControlMessage<?> message;
         try {
-            message = jsonProcessor.deserialize(datagram.getData(), AccessControlMessage.class);
+            message = this.jsonProcessor.deserialize(datagram.getData(), AccessControlMessage.class);
         } catch (SerializationException exception) {
             System.err.println("[Ingress ACM] Deserialization failed: " + exception.getMessage());
             return;

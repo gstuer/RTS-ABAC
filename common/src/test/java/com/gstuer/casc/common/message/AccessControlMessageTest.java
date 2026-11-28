@@ -9,6 +9,8 @@ import com.gstuer.casc.common.cryptography.DigitalSignature;
 import com.gstuer.casc.common.cryptography.EncodedKey;
 import com.gstuer.casc.common.cryptography.NoOperationAuthenticator;
 import com.gstuer.casc.common.pattern.AccessRequestPattern;
+import com.gstuer.casc.common.policy.PolicyExchange;
+import com.gstuer.casc.common.policy.PolicyExchangeAcknowledgement;
 import com.gstuer.casc.common.pattern.EthernetPattern;
 import org.junit.jupiter.api.Test;
 import org.pcap4j.packet.EthernetPacket;
@@ -78,6 +80,9 @@ public class AccessControlMessageTest {
                 new AccessVerificationMessage(destination, signature,
                         List.of(new AccessDecisionVerdict(decision, true, Instant.now().plusSeconds(60)))),
                 new AttributeExchangeRequestMessage(destination, signature, Set.of(identifier)),
+                new PolicyExchangeMessage(destination, signature, new PolicyExchange(1, 0, 1, true, List.of(), List.of())),
+                new PolicyExchangeRequestMessage(destination, signature, 1L),
+                new PolicyExchangeAcknowledgementMessage(destination, signature, new PolicyExchangeAcknowledgement(1, 0)),
                 new AttributeExchangeMessage(destination, signature, Set.of(attribute)),
                 new PayloadExchangeMessage(destination, signature, packet),
                 new KeyExchangeRequestMessage(destination, signature, NoOperationAuthenticator.ALGORITHM_IDENTIFIER),

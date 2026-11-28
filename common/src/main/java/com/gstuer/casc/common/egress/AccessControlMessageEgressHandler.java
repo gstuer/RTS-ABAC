@@ -7,6 +7,7 @@ import com.gstuer.casc.common.serialization.SerializationException;
 import java.io.IOException;
 import java.net.DatagramPacket;
 import java.net.DatagramSocket;
+import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.SocketAddress;
 import java.net.SocketException;
@@ -15,10 +16,28 @@ import java.util.concurrent.BlockingQueue;
 public class AccessControlMessageEgressHandler extends EgressHandler<AccessControlMessage<?>> {
     private final int sourcePort;
     private final int destinationPort;
+    private final InetAddress bindAddress;
+    // A processor constructs its type adapters once, which is too expensive to be done per message.
+    private final JsonProcessor jsonProcessor = new JsonProcessor();
     private DatagramSocket socket;
 
     public AccessControlMessageEgressHandler(int sourcePort, int destinationPort, BlockingQueue<AccessControlMessage<?>> egressQueue) {
+        this(null, sourcePort, destinationPort, egressQueue);
+    }
+
+    /**
+     * Constructs a new egress handler that sends from a given address, which identifies the sending component towards
+     * the receivers. Several components thereby share a host, as each of them uses an address of its own.
+     *
+     * @param bindAddress     the address to send from, or {@code null} to send from any address of the host
+     * @param sourcePort      the port to send from
+     * @param destinationPort the port to send to
+     * @param egressQueue     the queue of outbound messages
+     */
+    public AccessControlMessageEgressHandler(InetAddress bindAddress, int sourcePort, int destinationPort,
+                                             BlockingQueue<AccessControlMessage<?>> egressQueue) {
         super(egressQueue);
+        this.bindAddress = bindAddress;
         this.sourcePort = sourcePort;
         this.destinationPort = destinationPort;
     }
@@ -31,7 +50,7 @@ public class AccessControlMessageEgressHandler extends EgressHandler<AccessContr
 
         // Try to open a new datagram socket (UDP communication)
         try {
-            socket = new DatagramSocket(new InetSocketAddress("0.0.0.0", this.sourcePort));
+            socket = new DatagramSocket(new InetSocketAddress(this.bindAddress, this.sourcePort));
         } catch (SocketException exception) {
             throw new IllegalStateException("UDP egress handler cannot be opened for port " + this.sourcePort, exception);
         }
@@ -58,7 +77,7 @@ public class AccessControlMessageEgressHandler extends EgressHandler<AccessContr
         }
 
         try {
-            byte[] serialMessage = new JsonProcessor().serialize(message);
+            byte[] serialMessage = this.jsonProcessor.serialize(message);
             SocketAddress receiverSocketAddress = new InetSocketAddress(message.getDestination(), this.destinationPort);
             DatagramPacket packet = new DatagramPacket(serialMessage, serialMessage.length, receiverSocketAddress);
             this.socket.send(packet);

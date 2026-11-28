@@ -1,0 +1,39 @@
+{
+  "pdps": [
+    "192.168.0.64",
+    "192.168.0.66"
+  ],
+  "policies": [
+    {
+      "id": "lingonberry-to-gooseberry",
+      "action": "GRANT",
+      "nexthop": [
+        "192.168.0.61"
+      ],
+      "maxValidity": "PT5S",
+      "flow": {
+        "type": "ethernet",
+        "source": "2c:cf:67:a8:51:24",
+        "destination": "2c:cf:67:a8:51:7e",
+        "etherType": "0x0800"
+      },
+      "pdps": [
+        "192.168.0.64"
+      ]
+    },
+    {
+      "id": "gooseberry-to-lingonberry",
+      "action": "GRANT",
+      "nexthop": [
+        "192.168.0.60"
+      ],
+      "maxValidity": "PT5S",
+      "flow": {
+        "type": "ethernet",
+        "source": "2c:cf:67:a8:51:7e",
+        "destination": "2c:cf:67:a8:51:24",
+        "etherType": "0x0800"
+      }
+    }
+  ]
+}

@@ -9,6 +9,7 @@ import com.gstuer.casc.common.attribute.predicate.PolicyPredicate;
 
 import java.time.Instant;
 import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 
 public class PolicyEvaluator implements Runnable {
@@ -21,7 +22,7 @@ public class PolicyEvaluator implements Runnable {
     private final AccessPolicy policy;
     private final AttributeSubscriber attributeSubscriber;
     private volatile AccessDecision decision;
-    private Thread thread;
+    private volatile Thread thread;
 
     public PolicyEvaluator(AccessPolicy policy, AttributeSubscriber attributeSubscriber) {
         this.policy = policy;
@@ -65,12 +66,16 @@ public class PolicyEvaluator implements Runnable {
     }
 
     /**
-     * Stops the periodic evaluation of this evaluator safely, i.e., without interrupting it but by stopping the
-     * execution after the next evaluation period.
+     * Stops the periodic evaluation of this evaluator.
      */
     public void stopPeriodicEvaluation() {
-        // Stop update loop and detach thread from this evaluator.
+        // Stop update loop and detach thread from this evaluator. The thread is interrupted, as it would otherwise
+        // wait for the expiry of a decision whose period of validity may be long.
+        Thread evaluationThread = this.thread;
         this.thread = null;
+        if (Objects.nonNull(evaluationThread)) {
+            evaluationThread.interrupt();
+        }
     }
 
     @Override

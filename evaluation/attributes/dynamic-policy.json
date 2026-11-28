@@ -1,0 +1,24 @@
+{
+  "attributes": [
+    {
+      "name": "intruded",
+      "type": "LongAttribute",
+      "validity": "PT5S",
+      "refresh": "PT1S",
+      "source": {
+        "type": "file",
+        "path": "/home/pi/intruded"
+      }
+    },
+    {
+      "name": "mode",
+      "type": "LongAttribute",
+      "validity": "PT30S",
+      "refresh": "PT10S",
+      "source": {
+        "type": "constant",
+        "value": "0"
+      }
+    }
+  ]
+}

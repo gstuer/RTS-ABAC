@@ -1,0 +1,35 @@
+{
+  "pdps": [
+    "192.168.0.64"
+  ],
+  "policies": [
+    {
+      "id": "sv-merging-unit-to-ied",
+      "action": "GRANT",
+      "nexthop": [
+        "192.168.0.61"
+      ],
+      "maxValidity": "PT15S",
+      "flow": {
+        "type": "ethernet",
+        "source": "f8:02:78:10:62:a5",
+        "destination": "01:0c:cd:01:00:00",
+        "etherType": "0x8100"
+      }
+    },
+    {
+      "id": "goose-ied-to-io-box",
+      "action": "GRANT",
+      "nexthop": [
+        "192.168.0.60"
+      ],
+      "maxValidity": "PT15S",
+      "flow": {
+        "type": "ethernet",
+        "source": "dc:37:52:0a:0a:1d",
+        "destination": "01:0c:cd:01:02:02",
+        "etherType": "0x8100"
+      }
+    }
+  ]
+}

@@ -16,10 +16,12 @@ import org.pcap4j.util.MacAddress;
 
 import java.net.InetAddress;
 import java.time.Duration;
+import java.util.Arrays;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.atomic.AtomicInteger;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -73,6 +75,32 @@ public class PolicyEvaluatorTest {
         evaluator.stopPeriodicEvaluation();
 
         assertTrue(evaluations.get() <= 21, "Evaluations within 200 ms: " + evaluations.get());
+    }
+
+    /**
+     * The evaluation of a removed policy stops at once, although its thread awaits the expiry of a decision whose period
+     * of validity may be long.
+     */
+    @Test
+    public void testStoppedEvaluationEndsItsThread() throws Exception {
+        PolicyEvaluator evaluator = new PolicyEvaluator(this.policy(Duration.ofHours(2)), this.subscriber);
+        long threadsBefore = countEvaluationThreads();
+        evaluator.startPeriodicEvaluation();
+        Thread.sleep(100);
+        assertEquals(threadsBefore + 1, countEvaluationThreads());
+
+        evaluator.stopPeriodicEvaluation();
+        Thread.sleep(200);
+
+        assertEquals(threadsBefore, countEvaluationThreads());
+    }
+
+    private static long countEvaluationThreads() {
+        return Thread.getAllStackTraces().values().stream()
+                .filter(stack -> Arrays.stream(stack).anyMatch(element ->
+                        element.getClassName().equals(PolicyEvaluator.class.getName())
+                                && element.getMethodName().equals("run")))
+                .count();
     }
 
     private AccessPolicy policy(Duration validity) {

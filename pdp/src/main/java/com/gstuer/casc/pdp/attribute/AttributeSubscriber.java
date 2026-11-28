@@ -55,6 +55,25 @@ public class AttributeSubscriber {
         new Thread(updater).start();
     }
 
+    /**
+     * Gets the attributes this subscriber currently fetches.
+     *
+     * @return the identifiers of the subscribed attributes.
+     */
+    public Set<AttributeIdentifier> getSubscribedAttributes() {
+        return Set.copyOf(this.updaters.keySet());
+    }
+
+    /**
+     * Checks whether this subscriber currently fetches an attribute.
+     *
+     * @param identifier the identifier of the attribute
+     * @return {@code true} if the attribute is subscribed, {@code false} otherwise.
+     */
+    public boolean isSubscribed(AttributeIdentifier identifier) {
+        return this.updaters.containsKey(identifier);
+    }
+
     public void unsubscribe(PolicyAttribute<?> attribute) {
         this.unsubscribe(attribute.getIdentifier());
     }
@@ -128,7 +147,7 @@ public class AttributeSubscriber {
         private final static Duration FETCH_MARGIN = Duration.ofSeconds(1);
         private final static Duration RETRY_PAUSE = Duration.ofSeconds(1);
         private final AttributeIdentifier identifier;
-        private boolean isRunning = true;
+        private volatile boolean isRunning = true;
 
         private AttributeUpdater(AttributeIdentifier identifier) {
             this.identifier = Objects.requireNonNull(identifier);

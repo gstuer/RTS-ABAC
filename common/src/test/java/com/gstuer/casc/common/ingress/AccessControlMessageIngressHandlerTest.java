@@ -24,6 +24,42 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 public class AccessControlMessageIngressHandlerTest {
     private static final long TIMEOUT_SECONDS = 5;
 
+    /**
+     * The threads handling the messages share one JSON processor, which must not mix up messages that are handled
+     * concurrently.
+     */
+    @Test
+    public void testConcurrentlyHandledMessagesAreReceivedIntact() throws Exception {
+        InetAddress host = InetAddress.getLoopbackAddress();
+        int port;
+        try (DatagramSocket probe = new DatagramSocket(0)) {
+            port = probe.getLocalPort();
+        }
+        BlockingQueue<AccessControlMessage<?>> received = new LinkedBlockingQueue<>();
+        Thread handler = new Thread(new AccessControlMessageIngressHandler(port, received::offer)::open);
+        handler.setDaemon(true);
+        handler.start();
+        Thread.sleep(200);
+
+        JsonProcessor jsonProcessor = new JsonProcessor();
+        Set<Object> payloads = new java.util.HashSet<>();
+        try (DatagramSocket sender = new DatagramSocket()) {
+            for (int index = 0; index < 200; index++) {
+                String payload = "algorithm-" + index;
+                payloads.add(payload);
+                byte[] data = jsonProcessor.serialize(new KeyExchangeRequestMessage(host, null, payload));
+                sender.send(new DatagramPacket(data, data.length, host, port));
+                Thread.sleep(1);
+            }
+        }
+
+        Set<Object> receivedPayloads = new java.util.HashSet<>();
+        for (int index = 0; index < payloads.size(); index++) {
+            receivedPayloads.add(received.poll(TIMEOUT_SECONDS, TimeUnit.SECONDS).getPayload());
+        }
+        assertEquals(payloads, receivedPayloads);
+    }
+
     @Test
     public void testMessagesOfDifferentLengthsAreReceivedIntact() throws Exception {
         InetAddress host = InetAddress.getLoopbackAddress();

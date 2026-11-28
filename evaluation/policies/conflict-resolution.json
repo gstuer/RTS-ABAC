@@ -1,0 +1,126 @@
+{
+  "pdps": [
+    "192.168.0.64"
+  ],
+  "policies": [
+    {
+      "id": "general-grant",
+      "action": "GRANT",
+      "nexthop": [
+        "192.168.0.61"
+      ],
+      "maxValidity": "PT30S",
+      "flow": {
+        "type": "ethernet",
+        "source": "2c:cf:67:a8:51:24",
+        "destination": "2c:cf:67:a8:51:7e",
+        "etherType": "0x0800"
+      }
+    },
+    {
+      "id": "gooseberry-to-lingonberry",
+      "action": "GRANT",
+      "nexthop": [
+        "192.168.0.60"
+      ],
+      "maxValidity": "PT30S",
+      "flow": {
+        "type": "ethernet",
+        "source": "2c:cf:67:a8:51:7e",
+        "destination": "2c:cf:67:a8:51:24",
+        "etherType": "0x0800"
+      }
+    },
+    {
+      "id": "most-specific-deny",
+      "action": "DENY",
+      "maxValidity": "PT30S",
+      "flow": {
+        "type": "ethernet",
+        "source": "2c:cf:67:a8:51:24",
+        "destination": "2c:cf:67:a8:51:7e",
+        "etherType": "0x0800",
+        "enclosed": {
+          "type": "udp",
+          "destinationPort": 5401
+        }
+      }
+    },
+    {
+      "id": "conflict-1-deny",
+      "action": "DENY",
+      "maxValidity": "PT30S",
+      "flow": {
+        "type": "ipv4",
+        "destination": "192.168.0.63",
+        "enclosed": {
+          "type": "udp",
+          "destinationPort": 5404
+        }
+      }
+    },
+    {
+      "id": "conflict-1-grant",
+      "action": "GRANT",
+      "nexthop": [
+        "192.168.0.61"
+      ],
+      "maxValidity": "PT30S",
+      "flow": {
+        "type": "ethernet",
+        "source": "2c:cf:67:a8:51:24",
+        "destination": "2c:cf:67:a8:51:7e",
+        "etherType": "0x0800",
+        "enclosed": {
+          "type": "udp",
+          "destinationPort": 5404
+        }
+      }
+    },
+    {
+      "id": "conflict-2-grant-first-recipient",
+      "action": "GRANT",
+      "nexthop": [
+        "192.168.0.61"
+      ],
+      "maxValidity": "PT30S",
+      "flow": {
+        "type": "ethernet",
+        "source": "2c:cf:67:a8:51:24",
+        "destination": "2c:cf:67:a8:51:7e",
+        "etherType": "0x0800",
+        "enclosed": {
+          "type": "udp",
+          "destinationPort": 5403
+        }
+      }
+    },
+    {
+      "id": "conflict-2-grant-second-recipient",
+      "action": "GRANT",
+      "nexthop": [
+        "192.168.0.64"
+      ],
+      "maxValidity": "PT30S",
+      "flow": {
+        "type": "ipv4",
+        "destination": "192.168.0.63",
+        "enclosed": {
+          "type": "udp",
+          "destinationPort": 5403
+        }
+      }
+    },
+    {
+      "id": "general-deny",
+      "action": "DENY",
+      "maxValidity": "PT30S",
+      "flow": {
+        "type": "ethernet",
+        "source": "2c:cf:67:a8:51:7e",
+        "destination": "2c:cf:67:a8:51:24",
+        "etherType": "0x0806"
+      }
+    }
+  ]
+}

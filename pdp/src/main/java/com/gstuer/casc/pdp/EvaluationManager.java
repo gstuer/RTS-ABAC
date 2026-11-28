@@ -3,6 +3,7 @@ package com.gstuer.casc.pdp;
 import com.gstuer.casc.common.AccessDecision;
 import com.gstuer.casc.common.AccessDecisionVerdict;
 import com.gstuer.casc.common.AccessPolicy;
+import com.gstuer.casc.common.attribute.AttributeIdentifier;
 import com.gstuer.casc.pdp.attribute.AttributeSubscriber;
 import com.gstuer.casc.common.pattern.AccessRequestPattern;
 
@@ -10,18 +11,22 @@ import java.time.Instant;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 
 public class EvaluationManager {
     private static final long DEFAULT_DECISION_VALIDITY_MILLISECONDS = TimeUnit.SECONDS.toMillis(60);
 
-    private final Set<PolicyEvaluator> policyEvaluators;
+    private final Map<String, PolicyEvaluator> policyEvaluators;
     private final AttributeSubscriber attributeSubscriber;
 
     public EvaluationManager(AttributeSubscriber attributeSubscriber) {
-        this.policyEvaluators = new HashSet<>();
+        this.policyEvaluators = new ConcurrentHashMap<>();
         this.attributeSubscriber = attributeSubscriber;
     }
 
@@ -95,7 +100,7 @@ public class EvaluationManager {
      * @return the matching access decisions.
      */
     private List<AccessDecision> getMatchingDecisions(AccessRequestPattern pattern) {
-        return this.policyEvaluators.parallelStream()
+        return this.policyEvaluators.values().parallelStream()
                 .map(PolicyEvaluator::getDecision)
                 .filter(decision -> pattern.contains(decision.getPattern()) && decision.isValid())
                 .sorted()
@@ -124,10 +129,50 @@ public class EvaluationManager {
      * @param policy the access control policy to be added
      */
     public void addPolicy(AccessPolicy policy) {
-        // TODO Track subscribed attributes for removal of policies & associated attributes not required by other policies
+        this.setPolicy(UUID.randomUUID().toString(), policy);
+    }
+
+    /**
+     * Creates or replaces the access control policy of a given identifier. The access decisions that were derived from
+     * a replaced policy stay in effect at the PEPs until their period of validity elapses.
+     *
+     * @param identifier the identifier of the policy
+     * @param policy     the access control policy to be evaluated
+     */
+    public synchronized void setPolicy(String identifier, AccessPolicy policy) {
         // Create new policy evaluator and start its periodic evaluation.
         PolicyEvaluator policyEvaluator = new PolicyEvaluator(policy, this.attributeSubscriber);
         policyEvaluator.startPeriodicEvaluation();
-        this.policyEvaluators.add(policyEvaluator);
+        PolicyEvaluator previousEvaluator = this.policyEvaluators.put(identifier, policyEvaluator);
+        if (Objects.nonNull(previousEvaluator)) {
+            this.stopEvaluator(previousEvaluator);
+        }
+    }
+
+    /**
+     * Removes the access control policy of a given identifier. The access decisions that were derived from it stay in
+     * effect at the PEPs until their period of validity elapses.
+     *
+     * @param identifier the identifier of the policy
+     */
+    public synchronized void removePolicy(String identifier) {
+        PolicyEvaluator policyEvaluator = this.policyEvaluators.remove(identifier);
+        if (Objects.nonNull(policyEvaluator)) {
+            this.stopEvaluator(policyEvaluator);
+        }
+    }
+
+    /**
+     * Stops a policy evaluator that was removed, and unsubscribes the attributes that no other policy requires.
+     *
+     * @param policyEvaluator the removed policy evaluator
+     */
+    private void stopEvaluator(PolicyEvaluator policyEvaluator) {
+        policyEvaluator.stopPeriodicEvaluation();
+        Set<AttributeIdentifier> attributes = new HashSet<>(policyEvaluator.getPolicy().getPredicate()
+                .getRequiredAttributeIdentifiers());
+        this.policyEvaluators.values().forEach(evaluator -> attributes.removeAll(evaluator.getPolicy().getPredicate()
+                .getRequiredAttributeIdentifiers()));
+        attributes.forEach(this.attributeSubscriber::unsubscribe);
     }
 }

@@ -9,7 +9,11 @@ import com.gstuer.casc.common.message.AccessRequestMessage;
 import com.gstuer.casc.common.message.AccessVerificationMessage;
 import com.gstuer.casc.common.message.AccessVerificationRequestMessage;
 import com.gstuer.casc.common.message.KeyExchangeMessage;
+import com.gstuer.casc.common.message.PolicyExchangeMessage;
 import com.gstuer.casc.common.pattern.AccessRequestPattern;
+import com.gstuer.casc.common.policy.PolicyDefinition;
+import com.gstuer.casc.common.policy.PolicyExchange;
+import com.gstuer.casc.common.serialization.JsonProcessor;
 import com.gstuer.casc.common.pattern.EthernetPattern;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -30,7 +34,7 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 public class AuthorizationControllerTest {
-    // The policy set hardcoded in the controller grants this flow and names 192.168.0.61 as its next hop.
+    // The policy set of the PASP grants this flow and names 192.168.0.61 as its next hop.
     private static final MacAddress POLICY_SOURCE_MAC = MacAddress.getByName("2c:cf:67:a8:51:24");
     private static final MacAddress POLICY_DESTINATION_MAC = MacAddress.getByName("2c:cf:67:a8:51:7e");
 
@@ -44,8 +48,9 @@ public class AuthorizationControllerTest {
         this.egress = new LinkedBlockingQueue<>();
         this.requester = InetAddress.getByName("127.0.0.5");
         this.authenticationAuthority = InetAddress.getByName("127.0.0.1");
+        InetAddress policyAuthority = InetAddress.getByName("127.0.0.100");
         this.controller = new AuthorizationController(this.egress, this.authenticationAuthority,
-                new NoOperationAuthenticator());
+                new NoOperationAuthenticator(), policyAuthority);
 
         // Seed the verifier for the requester through the key exchange the controller handles itself
         NoOperationAuthenticator remote = remoteAuthenticator();
@@ -53,6 +58,16 @@ public class AuthorizationControllerTest {
                 remote.getVerificationKey().getEncoded());
         this.controller.handleRequest(new KeyExchangeMessage(this.requester, this.authenticationAuthority,
                 null, encodedKey).sign(remote));
+        this.controller.handleRequest(new KeyExchangeMessage(policyAuthority, this.authenticationAuthority,
+                null, encodedKey).sign(remote));
+
+        // The policies of a PDP are obtained from its PASP, in the form in which they are transmitted
+        PolicyDefinition policy = new JsonProcessor().convertToObject("""
+                {"id": "flow", "action": "GRANT", "nexthop": ["192.168.0.61"], "maxValidity": "PT5S",
+                 "flow": {"type": "ethernet", "source": "%s", "destination": "%s", "etherType": "0x0800"}}
+                """.formatted(POLICY_SOURCE_MAC, POLICY_DESTINATION_MAC), PolicyDefinition.class);
+        this.controller.handleRequest(new PolicyExchangeMessage(policyAuthority, this.authenticationAuthority, null,
+                new PolicyExchange(1, 0, 1, true, List.of(policy), List.of())).sign(remote));
         this.egress.clear();
     }
 

@@ -7,6 +7,11 @@ import org.pcap4j.packet.namednumber.IpNumber;
 import java.util.Objects;
 
 public abstract class TransportProtocolPattern extends AccessRequestPattern {
+    /**
+     * The value of a port that a flow pattern leaves unconstrained.
+     */
+    public static final int ANY_PORT = -1;
+
     private final int sourcePort;
     private final int destinationPort;
 
@@ -49,6 +54,19 @@ public abstract class TransportProtocolPattern extends AccessRequestPattern {
         }
         TransportProtocolPattern that = (TransportProtocolPattern) object;
         return sourcePort == that.sourcePort && destinationPort == that.destinationPort;
+    }
+
+    @Override
+    public boolean containsIsolated(AccessRequestPattern pattern) {
+        if (this == pattern) {
+            return true;
+        }
+        if (pattern == null || getClass() != pattern.getClass()) {
+            return false;
+        }
+        TransportProtocolPattern that = (TransportProtocolPattern) pattern;
+        return (that.sourcePort == ANY_PORT || that.sourcePort == this.sourcePort)
+                && (that.destinationPort == ANY_PORT || that.destinationPort == this.destinationPort);
     }
 
     @Override

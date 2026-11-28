@@ -1,5 +1,6 @@
 package com.gstuer.casc.common.pattern;
 
+import com.google.common.primitives.Bytes;
 import com.gstuer.casc.common.cryptography.Signable;
 import com.gstuer.casc.common.serialization.JsonProcessor;
 import com.gstuer.casc.common.serialization.SerializationException;
@@ -45,8 +46,8 @@ public abstract class AccessRequestPattern implements Signable, Comparable<Acces
      * @return {@code true} if this pattern contains the given pattern, {@code false} otherwise.
      */
     public boolean contains(AccessRequestPattern pattern, boolean allowGaps) {
-        // Test if the two patterns are equal without their enclosed patterns
-        if (this.equalsIsolated(pattern)) {
+        // Test if this pattern fulfills the constraints of the other one without their enclosed patterns
+        if (this.containsIsolated(pattern)) {
             // If the other pattern has an enclosed pattern it must be equal to this.enclosedPattern
             // To allow unequal gaps in patterns, set allowGaps to true for sub-pattern matching
             // Note: The empty pattern is contained in every pattern!
@@ -105,6 +106,39 @@ public abstract class AccessRequestPattern implements Signable, Comparable<Acces
      * {@code false} otherwise.
      */
     public abstract boolean equalsIsolated(Object object);
+
+    /**
+     * Checks if this pattern fulfills the constraints of the given pattern, ignoring their enclosed patterns. A flow
+     * pattern may leave a field unconstrained, e.g. the source port of a TCP pattern, which every value of that field
+     * fulfills. The relation is not symmetric, so that a pattern constraining more fields is more specific.
+     *
+     * @param pattern the pattern whose constraints have to be fulfilled
+     * @return {@code true} if this pattern is of the same protocol and fulfills all constraints of the given pattern,
+     * {@code false} otherwise.
+     */
+    public abstract boolean containsIsolated(AccessRequestPattern pattern);
+
+    /**
+     * Checks whether a value fulfills a constraint of a pattern.
+     *
+     * @param constraint the constraint of a pattern, or {@code null} if the field is unconstrained
+     * @param value      the value of the field in the other pattern
+     * @return {@code true} if the field is unconstrained or if the value equals the constraint, {@code false} otherwise.
+     */
+    protected static boolean isConstraintFulfilled(Object constraint, Object value) {
+        return Objects.isNull(constraint) || constraint.equals(value);
+    }
+
+    /**
+     * Encodes a field of a pattern for its signing data, so that an unconstrained field is distinguishable from a
+     * constrained one, also if a pattern constrains only one of two fields of an equal type.
+     *
+     * @param value the encoded value of the field, or {@code null} if the field is unconstrained
+     * @return the signing data of the field.
+     */
+    protected static byte[] encodeConstraint(byte[] value) {
+        return Objects.isNull(value) ? new byte[]{0} : Bytes.concat(new byte[]{1}, value);
+    }
 
     @Override
     public int hashCode() {

@@ -1,0 +1,43 @@
+{
+  "pdps": [
+    "192.168.0.64"
+  ],
+  "policies": [
+    {
+      "id": "client-to-server",
+      "action": "GRANT",
+      "nexthop": [
+        "192.168.0.61"
+      ],
+      "maxValidity": "PT30S",
+      "flow": {
+        "type": "ethernet",
+        "source": "2c:cf:67:a8:51:24",
+        "destination": "2c:cf:67:a8:51:7e",
+        "etherType": "0x0800",
+        "enclosed": {
+          "type": "tcp",
+          "destinationPort": 5102
+        }
+      }
+    },
+    {
+      "id": "server-to-client",
+      "action": "GRANT",
+      "nexthop": [
+        "192.168.0.60"
+      ],
+      "maxValidity": "PT30S",
+      "flow": {
+        "type": "ethernet",
+        "source": "2c:cf:67:a8:51:7e",
+        "destination": "2c:cf:67:a8:51:24",
+        "etherType": "0x0800",
+        "enclosed": {
+          "type": "tcp",
+          "sourcePort": 5102
+        }
+      }
+    }
+  ]
+}

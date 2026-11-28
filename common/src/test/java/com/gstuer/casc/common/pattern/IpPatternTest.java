@@ -163,7 +163,8 @@ public class IpPatternTest {
         assertFalse(Arrays.equals(firstPattern.getSigningData(), isolatedPattern.getSigningData()),
                 "A pattern constraining the link layer must not be signed as one that does not constrain it.");
         assertArrayEquals(firstEthernetPattern.getSigningData(),
-                Arrays.copyOfRange(firstPattern.getSigningData(), 9, firstPattern.getSigningData().length),
+                Arrays.copyOfRange(firstPattern.getSigningData(), isolatedPattern.getSigningData().length,
+                        firstPattern.getSigningData().length),
                 "The signing data of the enclosed pattern is appended to the one of the enclosing pattern.");
     }
 }

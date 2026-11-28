@@ -64,6 +64,19 @@ public class IpPattern extends AccessRequestPattern {
     }
 
     @Override
+    public boolean containsIsolated(AccessRequestPattern pattern) {
+        if (this == pattern) {
+            return true;
+        }
+        if (pattern == null || getClass() != pattern.getClass()) {
+            return false;
+        }
+        IpPattern that = (IpPattern) pattern;
+        return isConstraintFulfilled(that.source, this.source) && isConstraintFulfilled(that.destination, this.destination)
+                && isConstraintFulfilled(that.protocol, this.protocol);
+    }
+
+    @Override
     public int hashCode() {
         return Objects.hash(super.hashCode(), source, destination, protocol);
     }
@@ -73,7 +86,9 @@ public class IpPattern extends AccessRequestPattern {
         // The signing data covers the enclosed pattern as well, as this pattern constrains the protocol layers
         // beneath the IP layer through it. Without them, a decision for one link layer flow would be signed
         // identically to a decision for another one.
-        return Bytes.concat(source.getAddress(), destination.getAddress(), new byte[]{protocol.value()},
+        return Bytes.concat(encodeConstraint(Objects.isNull(source) ? null : source.getAddress()),
+                encodeConstraint(Objects.isNull(destination) ? null : destination.getAddress()),
+                encodeConstraint(Objects.isNull(protocol) ? null : new byte[]{protocol.value()}),
                 super.getSigningData());
     }
 }

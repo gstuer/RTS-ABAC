@@ -65,6 +65,19 @@ public class App {
             return;
         }
 
+        // Parse the address of the PASP and the address of this component from command line arguments
+        InetAddress policyAuthority;
+        InetAddress bindAddress = null;
+        try {
+            policyAuthority = InetAddress.getByName(commandLine.getOptionValue("pasp"));
+            if (commandLine.hasOption("bind")) {
+                bindAddress = InetAddress.getByName(commandLine.getOptionValue("bind"));
+            }
+        } catch (UnknownHostException exception) {
+            System.err.println("Resolving a hostname failed: " + exception.getMessage());
+            return;
+        }
+
         // Parse authenticator from command line arguments
         Optional<Authenticator<?, ?>> optionalAuthenticator = AuthenticatorFactory.createByIdentifier(commandLine.getOptionValue("crypto"));
         if (optionalAuthenticator.isEmpty()) {
@@ -75,16 +88,20 @@ public class App {
 
         // Construct controller
         BlockingQueue<AccessControlMessage<?>> egressQueue = new LinkedBlockingQueue<>();
-        AuthorizationController controller = new AuthorizationController(egressQueue, authenticationAuthority, authenticator);
+        AuthorizationController controller = new AuthorizationController(egressQueue, authenticationAuthority, authenticator,
+                policyAuthority);
 
         // Construct ingress and egress handlers
-        AccessControlMessageEgressHandler egressHandler = new AccessControlMessageEgressHandler(UDP_PORT_OUTGOING, UDP_PORT_INCOMING, egressQueue);
-        AccessControlMessageIngressHandler ingressHandler = new AccessControlMessageIngressHandler(UDP_PORT_INCOMING, controller::handleRequest);
+        AccessControlMessageEgressHandler egressHandler = new AccessControlMessageEgressHandler(bindAddress, UDP_PORT_OUTGOING, UDP_PORT_INCOMING, egressQueue);
+        AccessControlMessageIngressHandler ingressHandler = new AccessControlMessageIngressHandler(bindAddress, UDP_PORT_INCOMING, controller::handleRequest);
 
         // Start handler threads
         ExecutorService threadPool = Executors.newFixedThreadPool(2);
         threadPool.submit(egressHandler::open);
         threadPool.submit(ingressHandler::open);
+
+        // Obtain the access control policies from the PASP
+        controller.requestPolicies();
     }
 
     private static CommandLine parseCommandLine(String[] args, boolean parseWithRequiredOptions) throws ParseException {
@@ -112,6 +129,19 @@ public class App {
                 .numberOfArgs(1)
                 .argName("algorithm")
                 .required(enableRequiredOptions)
+                .build());
+        options.addOption(Option.builder()
+                .longOpt("pasp")
+                .desc("set the hostname or address of the PASP that administers the policies of this PDP")
+                .numberOfArgs(1)
+                .argName("hostname")
+                .required(enableRequiredOptions)
+                .build());
+        options.addOption(Option.builder()
+                .longOpt("bind")
+                .desc("set the address this component uses, so that several components can share a host")
+                .numberOfArgs(1)
+                .argName("address")
                 .build());
         options.addOption(Option.builder("h")
                 .longOpt("help")

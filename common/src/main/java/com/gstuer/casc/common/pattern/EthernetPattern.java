@@ -18,8 +18,8 @@ public class EthernetPattern extends AccessRequestPattern {
 
     public EthernetPattern(MacAddress sourceAddress, MacAddress destinationAddress, EtherType etherType, AccessRequestPattern enclosedPattern) {
         super(enclosedPattern);
-        this.source = Objects.requireNonNull(sourceAddress);
-        this.destination = Objects.requireNonNull(destinationAddress);
+        this.source = sourceAddress;
+        this.destination = destinationAddress;
         this.etherType = etherType;
     }
 
@@ -48,7 +48,7 @@ public class EthernetPattern extends AccessRequestPattern {
         }
         EthernetPattern that = (EthernetPattern) object;
         return Objects.equals(this.source, that.source) && Objects.equals(this.destination, that.destination)
-                && Objects.equals(this.etherType.value(), that.etherType.value());
+                && Objects.equals(this.getEtherTypeValue(), that.getEtherTypeValue());
     }
 
     @Override
@@ -61,19 +61,38 @@ public class EthernetPattern extends AccessRequestPattern {
         }
         EthernetPattern that = (EthernetPattern) object;
         return Objects.equals(this.source, that.source) && Objects.equals(this.destination, that.destination)
-                && Objects.equals(this.etherType.value(), that.etherType.value());
+                && Objects.equals(this.getEtherTypeValue(), that.getEtherTypeValue());
+    }
+
+    @Override
+    public boolean containsIsolated(AccessRequestPattern pattern) {
+        if (this == pattern) {
+            return true;
+        }
+        if (pattern == null || getClass() != pattern.getClass()) {
+            return false;
+        }
+        EthernetPattern that = (EthernetPattern) pattern;
+        return isConstraintFulfilled(that.source, this.source) && isConstraintFulfilled(that.destination, this.destination)
+                && isConstraintFulfilled(that.getEtherTypeValue(), this.getEtherTypeValue());
+    }
+
+    private Short getEtherTypeValue() {
+        return Objects.isNull(this.etherType) ? null : this.etherType.value();
     }
 
     @Override
     public int hashCode() {
-        return Objects.hash(super.hashCode(), source, destination, etherType);
+        return Objects.hash(super.hashCode(), source, destination, this.getEtherTypeValue());
     }
 
     @Override
     public byte[] getSigningData() {
         // The signing data covers the enclosed pattern as well, so that every pattern of a flow pattern chain
         // contributes to the signature of an access decision.
-        return Bytes.concat(source.getAddress(), destination.getAddress(), Shorts.toByteArray(etherType.value()),
+        return Bytes.concat(encodeConstraint(Objects.isNull(source) ? null : source.getAddress()),
+                encodeConstraint(Objects.isNull(destination) ? null : destination.getAddress()),
+                encodeConstraint(Objects.isNull(etherType) ? null : Shorts.toByteArray(etherType.value())),
                 super.getSigningData());
     }
 }

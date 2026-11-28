@@ -16,6 +16,9 @@ import com.gstuer.casc.common.message.AttributeExchangeRequestMessage;
 import com.gstuer.casc.common.message.KeyExchangeMessage;
 import com.gstuer.casc.common.message.KeyExchangeRequestMessage;
 import com.gstuer.casc.common.message.PayloadExchangeMessage;
+import com.gstuer.casc.common.message.PolicyExchangeAcknowledgementMessage;
+import com.gstuer.casc.common.message.PolicyExchangeMessage;
+import com.gstuer.casc.common.message.PolicyExchangeRequestMessage;
 import com.gstuer.casc.common.pattern.AccessRequestPattern;
 import com.gstuer.casc.common.pattern.EthernetPattern;
 import com.gstuer.casc.common.pattern.IpPattern;
@@ -61,6 +64,9 @@ public class JsonProcessor {
                 .registerSubtype(AccessVerificationMessage.class)
                 .registerSubtype(AttributeExchangeMessage.class)
                 .registerSubtype(AttributeExchangeRequestMessage.class)
+                .registerSubtype(PolicyExchangeMessage.class)
+                .registerSubtype(PolicyExchangeRequestMessage.class)
+                .registerSubtype(PolicyExchangeAcknowledgementMessage.class)
                 .recognizeSubtypes();
         builder.registerTypeAdapterFactory(messageAdapterFactory);
 
