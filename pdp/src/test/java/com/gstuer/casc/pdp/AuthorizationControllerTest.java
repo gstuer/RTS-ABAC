@@ -72,6 +72,21 @@ public class AuthorizationControllerTest {
     }
 
     /**
+     * The requester receives its session initialization before the next hops, as it holds the data frames of the flow
+     * until then, whereas a next hop holds a data frame only if it arrives before its own session initialization.
+     */
+    @Test
+    public void testRequesterReceivesTheSessionInitializationFirst() throws Exception {
+        this.controller.handleRequest(new AccessRequestMessage(this.requester, this.authenticationAuthority, null,
+                policyPattern()).sign(remoteAuthenticator()));
+
+        List<AccessControlMessage<?>> messages = List.copyOf(this.egress);
+        assertEquals(2, messages.size(), "The requester and the next hop receive a session initialization.");
+        assertEquals(this.requester, messages.get(0).getDestination());
+        assertEquals(InetAddress.getByName("192.168.0.61"), messages.get(1).getDestination());
+    }
+
+    /**
      * A verification request yields exactly one message, which is addressed to the requesting PEP and contains one
      * verdict per submitted access decision. In contrast to an access request, it initializes no session at the next
      * hop PEP of the decision, so that the verification does not become observable outside the requesting PEP.

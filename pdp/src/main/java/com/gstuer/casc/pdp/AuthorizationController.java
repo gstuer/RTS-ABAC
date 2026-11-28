@@ -91,8 +91,13 @@ public class AuthorizationController {
             AccessRequestPattern pattern = message.getPayload();
             List<AccessDecision> decisions = this.evaluationManager.getDecisions(pattern);
 
-            // Send the session initialization to each next hop of a granting decision, excluding the requester, which
-            // receives the session initialization below.
+            // Send the session initialization to the requester first, as it holds the data frames of the flow until the
+            // session initialization arrives, whereas a next hop holds a data frame only if it arrives earlier.
+            if (!this.offerSessionInitialization(message.getSource(), pattern, decisions)) {
+                return;
+            }
+
+            // Send the session initialization to each next hop of a granting decision, excluding the requester
             Set<InetAddress> nextHops = decisions.stream().filter(AccessDecision::isGranting)
                     .flatMap(decision -> decision.getNextHops().stream())
                     .collect(Collectors.toCollection(HashSet::new));
@@ -101,11 +106,6 @@ public class AuthorizationController {
                 if (!this.offerSessionInitialization(nextHop, pattern, decisions)) {
                     return;
                 }
-            }
-
-            // Send the session initialization to the requester
-            if (!this.offerSessionInitialization(message.getSource(), pattern, decisions)) {
-                return;
             }
             long serviceTime = TimeUnit.NANOSECONDS.toMicros(System.nanoTime() - arrivalTime);
             if (decisions.stream().anyMatch(AccessDecision::isGranting)) {
