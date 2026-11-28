@@ -200,8 +200,9 @@ public class AuthorizationManagerTest {
     }
 
     /**
-     * Each verifying PDP vouches for the decisions written into the cache of its own direction, so that the
-     * decisions of a session initialization are split between the two PDPs by the direction they govern.
+     * Each verifying PDP receives all decisions of a session initialization together with its flow, as it confirms
+     * them only if they include each of its own decisions for that flow. Each PDP still vouches for the cache of its
+     * own direction only.
      */
     @Test
     public void testDecisionsOfBothDirectionsAreVerifiedByTheirOwnAuthority() throws Exception {
@@ -223,6 +224,7 @@ public class AuthorizationManagerTest {
             AccessControlMessage<?> verificationRequest = this.pollEgress();
             assertInstanceOf(AccessVerificationRequestMessage.class, verificationRequest);
             List<AccessDecision> decisions = ((AccessVerificationRequestMessage) verificationRequest).getPayload();
+            assertEquals(pattern(), ((AccessVerificationRequestMessage) verificationRequest).getRequestPattern());
             requests.put(verificationRequest.getDestination(), decisions);
             manager.processMessage(this.verification(verificationRequest.getDestination(),
                     decisions.stream().map(this::confirm).toArray(AccessDecisionVerdict[]::new)));
@@ -230,9 +232,9 @@ public class AuthorizationManagerTest {
         join(worker);
         join(frame);
 
-        // Each PDP verifies exactly the decisions of its own direction
-        assertEquals(List.of(incomingDecision), requests.get(this.verificationAuthority));
-        assertEquals(List.of(outgoingDecision), requests.get(this.secondVerificationAuthority));
+        // Each PDP verifies all decisions of the session initialization
+        assertEquals(List.of(incomingDecision, outgoingDecision), requests.get(this.verificationAuthority));
+        assertEquals(List.of(incomingDecision, outgoingDecision), requests.get(this.secondVerificationAuthority));
         assertTrue(manager.authorizeIncoming(this.payloadExchange()).isPresent());
         assertEquals(1, result.get().size());
     }
@@ -513,6 +515,117 @@ public class AuthorizationManagerTest {
 
         assertTrue(this.egress.isEmpty(), "A retained verdict must not be requested again.");
         assertTrue(manager.authorizeIncoming(this.payloadExchange()).isPresent());
+    }
+
+    /**
+     * A PEP enforces the decisions of a session initialization only for the flow it answers, also for incoming data
+     * frames. A compromised PDP could otherwise deliver a general grant for a flow that no more specific policy
+     * matches, have it confirmed there, and have it enforced for a flow that a more specific policy denies.
+     */
+    @Test
+    public void testIncomingDecisionsAreEnforcedForTheirFlowOnly() throws Exception {
+        AuthorizationManager manager = this.createManager(null, null);
+
+        manager.processMessage(this.sessionInitialization(specificPattern(), grant(pattern(), this.scope, 60)));
+
+        assertTrue(manager.authorizeIncoming(this.payloadExchange(specificPacket())).isPresent(),
+                "The decision is enforced for the flow it was delivered for.");
+        assertFalse(manager.authorizeIncoming(this.payloadExchange()).isPresent(),
+                "A decision delivered for another flow must not authorize this one, although its pattern matches.");
+    }
+
+    /**
+     * The verdicts for one flow must not satisfy the verification of another flow, as a set of decisions may be
+     * complete for one flow only. The PEP repeats its request until the verdicts for the awaited flow arrive.
+     */
+    @Test
+    public void testVerdictsForAnotherFlowDoNotSatisfyAVerification() throws Exception {
+        AuthorizationManager manager = this.createManager(this.verificationAuthority, null);
+        AccessDecision decision = grant(pattern(), this.scope, 60);
+        AccessDecisionMessage message = this.sessionInitialization(decision);
+
+        Thread worker = startThread(() -> manager.processMessage(message));
+        assertInstanceOf(AccessVerificationRequestMessage.class, this.pollEgress());
+        manager.processMessage(this.verification(this.verificationAuthority, specificPattern(), confirm(decision)));
+        this.pollVerificationRequest(this.verificationAuthority);
+
+        manager.processMessage(this.verification(decision));
+        join(worker);
+        assertTrue(manager.authorizeIncoming(this.payloadExchange()).isPresent());
+    }
+
+    /**
+     * Retained verdicts are not reused for another flow, as the verifying PDP judged the completeness of the set for
+     * the flow it was asked for.
+     */
+    @Test
+    public void testRetainedVerdictsAreNotReusedForAnotherFlow() throws Exception {
+        AuthorizationManager manager = this.createManager(this.verificationAuthority, null);
+        AccessRequestPattern otherFlow = PatternFactory.derivePatternFrom(specificPacket(10002));
+        AccessDecision generalGrant = grant(pattern(), this.scope, 60);
+        this.verifySessionInitialization(manager, specificPattern(), generalGrant);
+
+        Thread worker = startThread(() -> {
+            try {
+                manager.processMessage(this.sessionInitialization(otherFlow, generalGrant));
+            } catch (Exception exception) {
+                throw new IllegalStateException(exception);
+            }
+        });
+        AccessVerificationRequestMessage request = assertInstanceOf(AccessVerificationRequestMessage.class,
+                this.pollEgress(), "The other flow has to be verified anew.");
+        assertEquals(otherFlow, request.getRequestPattern());
+        manager.processMessage(this.verification(this.verificationAuthority, otherFlow, reject(generalGrant)));
+        join(worker);
+
+        assertTrue(manager.authorizeIncoming(this.payloadExchange(specificPacket())).isPresent());
+        assertFalse(manager.authorizeIncoming(this.payloadExchange(specificPacket(10002))).isPresent());
+    }
+
+    /**
+     * Retained verdicts are not reused for a session initialization of the same flow that states other decisions, as a
+     * compromised PDP could otherwise omit a decision from a renewal after the complete set was confirmed once.
+     */
+    @Test
+    public void testRetainedVerdictsAreNotReusedForAnotherSetOfDecisions() throws Exception {
+        AuthorizationManager manager = this.createManager(this.verificationAuthority, null);
+        AccessDecision generalGrant = grant(pattern(), this.scope, 60);
+        AccessDecision specificDenial = deny(specificPattern(), 60);
+        this.verifySessionInitialization(manager, specificPattern(), generalGrant, specificDenial);
+
+        Thread worker = startThread(() -> {
+            try {
+                manager.processMessage(this.sessionInitialization(specificPattern(), generalGrant));
+            } catch (Exception exception) {
+                throw new IllegalStateException(exception);
+            }
+        });
+        AccessVerificationRequestMessage request = assertInstanceOf(AccessVerificationRequestMessage.class,
+                this.pollEgress(), "A set without the denial has to be verified anew.");
+        assertEquals(List.of(generalGrant), request.getPayload());
+        manager.processMessage(this.verification(this.verificationAuthority, specificPattern(), reject(generalGrant)));
+        join(worker);
+    }
+
+    /**
+     * A limiting verdict is renewed by verifying the whole session initialization again, as the verifying PDP judges
+     * the completeness of the set rather than a single decision.
+     */
+    @Test
+    public void testLimitingVerdictIsRenewedForTheWholeSessionInitialization() throws Exception {
+        AuthorizationManager manager = this.createManager(this.verificationAuthority, null);
+        AccessDecision limited = grant(pattern(), this.scope, 60);
+        AccessDecision other = grant(specificPattern(), this.scope, 60);
+        AccessDecisionMessage message = this.sessionInitialization(limited, other);
+        Thread worker = startThread(() -> manager.processMessage(message));
+        assertInstanceOf(AccessVerificationRequestMessage.class, this.pollEgress());
+        manager.processMessage(this.verification(this.verificationAuthority,
+                new AccessDecisionVerdict(limited, true, Instant.now().plusMillis(600)), this.confirm(other)));
+        join(worker);
+
+        AccessControlMessage<?> renewal = this.pollEgress();
+        assertInstanceOf(AccessVerificationRequestMessage.class, renewal, "The limiting verdict has to be renewed.");
+        assertEquals(List.of(limited, other), renewal.getPayload());
     }
 
     //
@@ -1181,7 +1294,25 @@ public class AuthorizationManagerTest {
     }
 
     private PayloadExchangeMessage payloadExchange() {
-        return new PayloadExchangeMessage(this.authorizationAuthority, this.scope, null, packet());
+        return this.payloadExchange(packet());
+    }
+
+    private PayloadExchangeMessage payloadExchange(Packet packet) {
+        return new PayloadExchangeMessage(this.authorizationAuthority, this.scope, null, packet);
+    }
+
+    /**
+     * Processes a session initialization whose decisions the verifying PDP confirms.
+     */
+    private void verifySessionInitialization(AuthorizationManager manager, AccessRequestPattern requestPattern,
+                                             AccessDecision... decisions) throws Exception {
+        AccessDecisionMessage message = this.sessionInitialization(requestPattern, decisions);
+        Thread worker = startThread(() -> manager.processMessage(message));
+        assertInstanceOf(AccessVerificationRequestMessage.class, this.pollEgress());
+        manager.processMessage(this.verification(this.verificationAuthority, requestPattern,
+                Stream.of(decisions).map(this::confirm).toArray(AccessDecisionVerdict[]::new)));
+        join(worker);
+        this.egress.clear();
     }
 
     private AccessDecisionMessage sessionInitialization(AccessDecision... decisions) throws Exception {
@@ -1202,7 +1333,12 @@ public class AuthorizationManagerTest {
 
     private AccessVerificationMessage verification(InetAddress source, AccessDecisionVerdict... verdicts)
             throws Exception {
-        return new AccessVerificationMessage(source, this.scope, null, List.of(verdicts))
+        return this.verification(source, pattern(), verdicts);
+    }
+
+    private AccessVerificationMessage verification(InetAddress source, AccessRequestPattern requestPattern,
+                                                   AccessDecisionVerdict... verdicts) throws Exception {
+        return new AccessVerificationMessage(source, this.scope, null, requestPattern, List.of(verdicts))
                 .sign(remoteAuthenticator());
     }
 

@@ -18,6 +18,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Collectors;
 
 public class EvaluationManager {
     private static final long DEFAULT_DECISION_VALIDITY_MILLISECONDS = TimeUnit.SECONDS.toMillis(60);
@@ -50,18 +51,31 @@ public class EvaluationManager {
     }
 
     /**
-     * Verifies the access decisions of a session initialization that a PEP received from another PDP, by stating per
-     * access decision whether this PDP holds the same decision. The decisions are verified individually rather than
-     * as a set, as the conflicts between them are resolved by the enforcing PEP for the individual data frame: a
-     * verdict on their resolution would reject a session initialization of an agreeing PDP whenever a flow is
-     * governed by conflicting decisions, since each submitted decision then states its own action and next hops
-     * rather than those of the composite decision.
+     * Verifies the access decisions of a session initialization that a PEP received from another PDP. Each decision is
+     * confirmed if this PDP holds the same decision, and only if the decisions include each decision this PDP holds
+     * for the access request pattern of the session initialization: a compromised PDP could otherwise leave out a more
+     * specific decision that denies the flow, or the denying one of two conflicting decisions, and have the remaining
+     * decisions confirmed. The conflicts between the decisions are not resolved here, as their resolution depends on
+     * the individual data frame and is a task of the enforcing PEP.
      *
-     * @param decisions the access decisions to be verified
+     * @param requestPattern the access request pattern that the session initialization answers
+     * @param decisions      the access decisions of the session initialization
      * @return one verdict per access decision, in the order of the given decisions.
      */
-    public List<AccessDecisionVerdict> verifyDecisions(Collection<AccessDecision> decisions) {
-        return decisions.stream().map(this::verifyDecision).toList();
+    public List<AccessDecisionVerdict> verifyDecisions(AccessRequestPattern requestPattern,
+                                                       Collection<AccessDecision> decisions) {
+        Set<AccessDecision.Authorization> submittedAuthorizations = decisions.stream()
+                .map(AccessDecision::getAuthorization)
+                .collect(Collectors.toUnmodifiableSet());
+        boolean isComplete = this.getMatchingDecisions(requestPattern).stream()
+                .allMatch(ownDecision -> submittedAuthorizations.contains(ownDecision.getAuthorization()));
+        return decisions.stream()
+                .map(decision -> isComplete ? this.verifyDecision(decision) : constructRejection(decision))
+                .toList();
+    }
+
+    private static AccessDecisionVerdict constructRejection(AccessDecision decision) {
+        return new AccessDecisionVerdict(decision, false, decision.getValidUntil());
     }
 
     /**

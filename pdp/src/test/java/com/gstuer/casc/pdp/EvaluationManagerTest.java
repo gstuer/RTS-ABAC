@@ -159,7 +159,7 @@ public class EvaluationManagerTest {
     }
 
     //
-    // Server-aided verification: the verdict a PDP states per submitted access decision
+    // Server-aided verification: the verdict a PDP states per submitted access decision, for a complete set only
     //
 
     /**
@@ -171,7 +171,7 @@ public class EvaluationManagerTest {
         this.evaluationManager.addPolicy(grantingPolicy(this.ipPattern, this.firstNextHop));
         AccessDecision decision = grant(this.ipPattern, this.firstNextHop);
 
-        List<AccessDecisionVerdict> verdicts = this.evaluationManager.verifyDecisions(List.of(decision));
+        List<AccessDecisionVerdict> verdicts = this.evaluationManager.verifyDecisions(this.ipPattern, List.of(decision));
 
         assertEquals(1, verdicts.size(), "One verdict per submitted access decision is returned.");
         assertEquals(decision, verdicts.get(0).getDecision(), "A verdict carries the decision it concerns.");
@@ -186,7 +186,7 @@ public class EvaluationManagerTest {
     public void testDeviatingActionIsNotConfirmed() {
         this.evaluationManager.addPolicy(grantingPolicy(this.ipPattern, this.firstNextHop));
 
-        List<AccessDecisionVerdict> verdicts = this.evaluationManager.verifyDecisions(List.of(
+        List<AccessDecisionVerdict> verdicts = this.evaluationManager.verifyDecisions(this.ipPattern, List.of(
                 new AccessDecision(this.ipPattern, AccessDecision.Action.DENY, Set.of(), VALID_UNTIL),
                 new AccessDecision(this.ipPattern, AccessDecision.Action.NOTAPPLICABLE, Set.of(), VALID_UNTIL)));
 
@@ -202,7 +202,7 @@ public class EvaluationManagerTest {
     public void testDeviatingNextHopIsNotConfirmed() {
         this.evaluationManager.addPolicy(grantingPolicy(this.ipPattern, this.firstNextHop));
 
-        List<AccessDecisionVerdict> verdicts = this.evaluationManager.verifyDecisions(List.of(
+        List<AccessDecisionVerdict> verdicts = this.evaluationManager.verifyDecisions(this.ipPattern, List.of(
                 grant(this.ipPattern, this.secondNextHop)));
 
         assertFalse(verdicts.get(0).isVerified());
@@ -217,7 +217,7 @@ public class EvaluationManagerTest {
     public void testDecisionOfMoreSpecificFlowPatternIsNotConfirmed() {
         this.evaluationManager.addPolicy(grantingPolicy(this.ethernetPattern, this.firstNextHop));
 
-        List<AccessDecisionVerdict> verdicts = this.evaluationManager.verifyDecisions(List.of(
+        List<AccessDecisionVerdict> verdicts = this.evaluationManager.verifyDecisions(this.ipPattern, List.of(
                 grant(this.ipPattern, this.firstNextHop)));
 
         assertFalse(verdicts.get(0).isVerified());
@@ -230,7 +230,7 @@ public class EvaluationManagerTest {
      */
     @Test
     public void testDecisionOfUnmatchedFlowPatternIsNotConfirmed() {
-        List<AccessDecisionVerdict> verdicts = this.evaluationManager.verifyDecisions(List.of(
+        List<AccessDecisionVerdict> verdicts = this.evaluationManager.verifyDecisions(this.ipPattern, List.of(
                 grant(this.ipPattern, this.firstNextHop),
                 new AccessDecision(this.ipPattern, AccessDecision.Action.DENY, Set.of(), VALID_UNTIL)));
 
@@ -248,7 +248,7 @@ public class EvaluationManagerTest {
         this.evaluationManager.addPolicy(grantingPolicy(this.ipPattern, this.firstNextHop));
         this.evaluationManager.addPolicy(grantingPolicy(this.ipPattern, this.secondNextHop));
 
-        List<AccessDecisionVerdict> verdicts = this.evaluationManager.verifyDecisions(List.of(
+        List<AccessDecisionVerdict> verdicts = this.evaluationManager.verifyDecisions(this.ipPattern, List.of(
                 grant(this.ipPattern, this.firstNextHop),
                 grant(this.ipPattern, this.secondNextHop)));
 
@@ -273,7 +273,7 @@ public class EvaluationManagerTest {
                 Instant.now().plusSeconds(5));
 
         List<AccessDecisionVerdict> verdicts = this.evaluationManager
-                .verifyDecisions(List.of(shortLived, longLived, rejected));
+                .verifyDecisions(this.ipPattern, List.of(shortLived, longLived, rejected));
 
         assertEquals(shortLived.getValidUntil(), verdicts.get(0).getValidUntil(),
                 "The submitted decision expires first, so that the verdict expires with it.");
@@ -281,6 +281,69 @@ public class EvaluationManagerTest {
                 "The own decision expires first, so that the verdict expires with it.");
         assertEquals(rejected.getValidUntil(), verdicts.get(2).getValidUntil(),
                 "A negative verdict holds until the verified decision expires.");
+    }
+
+    /**
+     * A set of decisions that lacks a more specific decision of this PDP for the flow is rejected as a whole, as a
+     * compromised PDP could otherwise omit the decision that denies the flow and have the general grant confirmed.
+     */
+    @Test
+    public void testOmittedMoreSpecificDecisionRejectsTheSet() {
+        this.evaluationManager.addPolicy(grantingPolicy(this.ethernetPattern, this.firstNextHop));
+        this.evaluationManager.addPolicy(denyingPolicy(this.ipPattern));
+        AccessDecision generalGrant = grant(this.ethernetPattern, this.firstNextHop);
+        AccessDecision specificDenial = deny(this.ipPattern);
+
+        List<AccessDecisionVerdict> incomplete = this.evaluationManager.verifyDecisions(this.ipPattern,
+                List.of(generalGrant));
+        List<AccessDecisionVerdict> complete = this.evaluationManager.verifyDecisions(this.ipPattern,
+                List.of(generalGrant, specificDenial));
+
+        assertFalse(incomplete.get(0).isVerified(), "The grant is not confirmed without the more specific denial.");
+        assertTrue(complete.get(0).isVerified());
+        assertTrue(complete.get(1).isVerified());
+    }
+
+    /**
+     * Omitting the denying one of two conflicting decisions of an equal flow pattern is detected in the same way, as
+     * the enforcing PEP would otherwise resolve the remaining grant instead of the composite decision.
+     */
+    @Test
+    public void testOmittedConflictingDenialRejectsTheSet() {
+        this.evaluationManager.addPolicy(grantingPolicy(this.ipPattern, this.firstNextHop));
+        this.evaluationManager.addPolicy(denyingPolicy(this.ipPattern));
+
+        List<AccessDecisionVerdict> verdicts = this.evaluationManager.verifyDecisions(this.ipPattern,
+                List.of(grant(this.ipPattern, this.firstNextHop)));
+
+        assertFalse(verdicts.get(0).isVerified());
+    }
+
+    /**
+     * The completeness of a set depends on the flow it was issued for: a set that is complete for one flow is not for
+     * a flow that a more specific decision of this PDP denies.
+     */
+    @Test
+    public void testCompletenessIsJudgedForTheStatedFlow() throws Exception {
+        AccessRequestPattern otherFlow = new IpPattern(InetAddress.getByName("127.0.0.1"),
+                InetAddress.getByName("127.0.0.2"), IpNumber.UDP, this.ethernetPattern);
+        this.evaluationManager.addPolicy(grantingPolicy(this.ethernetPattern, this.firstNextHop));
+        this.evaluationManager.addPolicy(denyingPolicy(this.ipPattern));
+        AccessDecision generalGrant = grant(this.ethernetPattern, this.firstNextHop);
+
+        assertTrue(this.evaluationManager.verifyDecisions(otherFlow, List.of(generalGrant)).get(0).isVerified(),
+                "For a flow that no more specific policy matches, the general grant is the complete set.");
+        assertFalse(this.evaluationManager.verifyDecisions(this.ipPattern, List.of(generalGrant)).get(0).isVerified(),
+                "For the denied flow, it is not.");
+    }
+
+    private static AccessDecision deny(AccessRequestPattern pattern) {
+        return new AccessDecision(pattern, AccessDecision.Action.DENY, Set.of(), VALID_UNTIL);
+    }
+
+    private static AccessPolicy denyingPolicy(AccessRequestPattern pattern) {
+        return new AccessPolicy(pattern, AccessDecision.Action.DENY, Set.of(),
+                new StaticResultPredicate(true, Duration.ofSeconds(60)));
     }
 
     private static AccessDecision grant(AccessRequestPattern pattern, InetAddress nextHop) {

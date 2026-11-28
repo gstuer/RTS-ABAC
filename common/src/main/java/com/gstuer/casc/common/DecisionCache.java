@@ -88,6 +88,15 @@ public class DecisionCache {
     }
 
     /**
+     * Checks whether this cache holds an access decision whose period of validity has not elapsed.
+     *
+     * @return {@code true} if a cached access decision is valid, {@code false} otherwise.
+     */
+    public boolean hasValidDecision() {
+        return this.decisions.values().stream().anyMatch(AccessDecision::isValid);
+    }
+
+    /**
      * Gets the number of access decisions held by this cache, i.e. the number of distinct authorizations the PEP
      * enforces for the direction of this cache.
      *

@@ -245,6 +245,26 @@ public class JsonProcessorTest {
         assertFalse(java.util.Arrays.equals(signingData, otherSigningData));
     }
 
+    /**
+     * A verification request and its response are signed together with the flow they concern, as a verdict on a set
+     * of decisions that is complete for one flow must not be presented as a verdict for another flow.
+     */
+    @Test
+    public void testSigningDataOfVerificationMessagesCoversTheRequestPattern() throws Exception {
+        AccessRequestPattern pattern = new UdpPattern(10000, 10001, null);
+        AccessRequestPattern otherPattern = new UdpPattern(10000, 10002, null);
+        InetAddress address = InetAddress.getByName("127.0.0.1");
+        AccessDecision decision = new AccessDecision(pattern, AccessDecision.Action.GRANT, address, Instant.now());
+        AccessDecisionVerdict verdict = new AccessDecisionVerdict(decision, true, Instant.now());
+
+        assertFalse(java.util.Arrays.equals(
+                new AccessVerificationRequestMessage(address, null, pattern, List.of(decision)).getSigningData(),
+                new AccessVerificationRequestMessage(address, null, otherPattern, List.of(decision)).getSigningData()));
+        assertFalse(java.util.Arrays.equals(
+                new AccessVerificationMessage(address, null, pattern, List.of(verdict)).getSigningData(),
+                new AccessVerificationMessage(address, null, otherPattern, List.of(verdict)).getSigningData()));
+    }
+
     @Test
     public void testSerializationAndDeserializationOfAccessDecisionMessage() throws SerializationException, UnknownHostException {
         // Test data
@@ -381,7 +401,7 @@ public class JsonProcessorTest {
         AccessDecision decision = new AccessDecision(pattern, AccessDecision.Action.GRANT,
                 InetAddress.getByName("127.0.0.4"), Instant.now().plus(Duration.ofSeconds(60)));
         AccessVerificationRequestMessage message = new AccessVerificationRequestMessage(source, destination, signature,
-                List.of(decision));
+                pattern, List.of(decision));
 
         // Execution
         byte[] serialMessage = jsonProcessor.serialize(message);
@@ -391,6 +411,7 @@ public class JsonProcessorTest {
         assertNotNull(deserialMessage);
         assertInstanceOf(AccessVerificationRequestMessage.class, deserialMessage);
         assertEquals(message, deserialMessage);
+        assertEquals(pattern, ((AccessVerificationRequestMessage) deserialMessage).getRequestPattern());
     }
 
     @Test
@@ -409,7 +430,7 @@ public class JsonProcessorTest {
         AccessDecisionVerdict rejection = new AccessDecisionVerdict(new AccessDecision(pattern,
                 AccessDecision.Action.DENY, Set.of(), Instant.now().plusSeconds(60)), false,
                 Instant.now().plusSeconds(45));
-        AccessVerificationMessage message = new AccessVerificationMessage(source, destination, signature,
+        AccessVerificationMessage message = new AccessVerificationMessage(source, destination, signature, pattern,
                 List.of(confirmation, rejection));
 
         // Execution
@@ -423,6 +444,7 @@ public class JsonProcessorTest {
         //// The verdict of each submitted decision has to survive the wire format, as a PEP assigns the verdicts to
         //// the decisions of its session initialization and retains them until they expire.
         AccessVerificationMessage deserialized = (AccessVerificationMessage) deserialMessage;
+        assertEquals(pattern, deserialized.getRequestPattern());
         assertTrue(deserialized.getPayload().get(0).isVerified());
         assertFalse(deserialized.getPayload().get(1).isVerified());
         assertEquals(decision, deserialized.getPayload().get(0).getDecision());

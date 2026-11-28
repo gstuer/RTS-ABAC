@@ -5,6 +5,7 @@ import com.gstuer.casc.common.AccessDecisionVerdict;
 import com.gstuer.casc.common.cryptography.Signer;
 import com.gstuer.casc.common.message.AccessControlMessage;
 import com.gstuer.casc.common.message.AccessVerificationRequestMessage;
+import com.gstuer.casc.common.pattern.AccessRequestPattern;
 
 import java.net.InetAddress;
 import java.security.InvalidKeyException;
@@ -22,12 +23,19 @@ public class RequestableAccessVerification extends RequestableResource<List<Acce
     private static final long REQUEST_TIMEOUT_NANOS = TimeUnit.MILLISECONDS.toNanos(250);
     private static final int REQUEST_RETRIES = 3;
 
+    private final AccessRequestPattern requestPattern;
     private final List<AccessDecision> decisions;
 
     public RequestableAccessVerification(BlockingQueue<AccessControlMessage<?>> messageEgress, Signer<?> signer,
-                                         InetAddress verificationProvider, List<AccessDecision> decisions) {
+                                         InetAddress verificationProvider, AccessRequestPattern requestPattern,
+                                         List<AccessDecision> decisions) {
         super(messageEgress, signer, REQUEST_RETRIES, REQUEST_TIMEOUT_NANOS, verificationProvider);
+        this.requestPattern = Objects.requireNonNull(requestPattern);
         this.decisions = List.copyOf(Objects.requireNonNull(decisions));
+    }
+
+    public AccessRequestPattern getRequestPattern() {
+        return this.requestPattern;
     }
 
     public List<AccessDecision> getDecisions() {
@@ -37,7 +45,7 @@ public class RequestableAccessVerification extends RequestableResource<List<Acce
     @Override
     protected AccessControlMessage<?> constructRequestMessage() {
         try {
-            return new AccessVerificationRequestMessage(this.getProvider(), null, this.decisions)
+            return new AccessVerificationRequestMessage(this.getProvider(), null, this.requestPattern, this.decisions)
                     .sign(this.getSigner());
         } catch (InvalidKeyException | SignatureException exception) {
             throw new IllegalStateException(exception);

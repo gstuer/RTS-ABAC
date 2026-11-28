@@ -38,7 +38,7 @@ public class RequestableAccessVerificationTest {
                                                                     List<AccessDecision> decisions) {
         NoOperationAuthenticator authenticator = new NoOperationAuthenticator();
         authenticator.initializeKeyPair();
-        return new RequestableAccessVerification(egress, authenticator, provider, decisions);
+        return new RequestableAccessVerification(egress, authenticator, provider, createPattern(), decisions);
     }
 
     @Test

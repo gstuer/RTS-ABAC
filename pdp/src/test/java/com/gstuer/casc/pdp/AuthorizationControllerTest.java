@@ -83,13 +83,14 @@ public class AuthorizationControllerTest {
 
         // Execution
         this.controller.handleRequest(new AccessVerificationRequestMessage(this.requester,
-                this.authenticationAuthority, null, List.of(decision)).sign(remoteAuthenticator()));
+                this.authenticationAuthority, null, policyPattern(), List.of(decision)).sign(remoteAuthenticator()));
 
         // Assertions
         List<AccessControlMessage<?>> responses = List.copyOf(this.egress);
         assertEquals(1, responses.size());
         AccessVerificationMessage response = assertInstanceOf(AccessVerificationMessage.class, responses.get(0));
         assertEquals(this.requester, response.getDestination());
+        assertEquals(policyPattern(), response.getRequestPattern(), "The response names the verified flow.");
         assertEquals(1, response.getPayload().size());
         assertEquals(decision, response.getPayload().get(0).getDecision());
         assertTrue(response.getPayload().get(0).isVerified());
@@ -116,7 +117,7 @@ public class AuthorizationControllerTest {
 
         // Execution
         this.controller.handleRequest(new AccessVerificationRequestMessage(this.requester,
-                this.authenticationAuthority, null, decisions).sign(remoteAuthenticator()));
+                this.authenticationAuthority, null, policyPattern(), decisions).sign(remoteAuthenticator()));
 
         // Assertions
         AccessVerificationMessage response = assertInstanceOf(AccessVerificationMessage.class,
@@ -140,7 +141,7 @@ public class AuthorizationControllerTest {
 
         // Execution
         this.controller.handleRequest(new AccessVerificationRequestMessage(this.requester,
-                this.authenticationAuthority, null, List.of(decision)).sign(remoteAuthenticator()));
+                this.authenticationAuthority, null, policyPattern(), List.of(decision)).sign(remoteAuthenticator()));
 
         // Assertion
         AccessVerificationMessage response = assertInstanceOf(AccessVerificationMessage.class,

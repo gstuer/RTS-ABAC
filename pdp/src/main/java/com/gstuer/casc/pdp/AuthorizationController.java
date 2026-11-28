@@ -120,12 +120,13 @@ public class AuthorizationController {
                 return;
             }
 
-            // State per submitted access decision whether this PDP holds the same decision
-            List<AccessDecisionVerdict> verdicts = this.evaluationManager.verifyDecisions(message.getPayload());
+            // State per submitted access decision whether this PDP holds the same decision for the requested flow
+            List<AccessDecisionVerdict> verdicts = this.evaluationManager.verifyDecisions(message.getRequestPattern(),
+                    message.getPayload());
 
             // Send the verdicts to the requester only, i.e. without initializing sessions at the next hop PEPs
             AccessVerificationMessage verificationMessage = new AccessVerificationMessage(message.getSource(), null,
-                    verdicts);
+                    message.getRequestPattern(), verdicts);
             Optional<AccessControlMessage<?>> optionalSignedMessage = authenticationClient.signMessage(verificationMessage);
             if (optionalSignedMessage.isEmpty()) {
                 System.out.println("[PDP] Signing failed.");

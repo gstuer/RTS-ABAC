@@ -22,7 +22,6 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.TemporalAmount;
 import java.util.ArrayDeque;
-import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.EnumSet;
 import java.util.HashMap;
@@ -68,17 +67,18 @@ public class AuthorizationManager {
     private final BlockingQueue<AccessControlMessage<?>> messageEgress;
     private final ConcurrentMap<AccessRequestPattern, RequestableAccessDecision> requestedDecisions;
     private final ConcurrentMap<PendingVerification, RequestableAccessVerification> requestedVerifications;
-    private final ConcurrentMap<RetainedVerdict, AccessDecisionVerdict> retainedVerdicts;
+    private final ConcurrentMap<RetainedVerification, Map<AccessDecision.Authorization, AccessDecisionVerdict>>
+            retainedVerdicts;
     private final ConcurrentMap<AccessRequestPattern, Instant> suppressedRequests;
     private final ConcurrentMap<AccessRequestPattern, RequestedFlow> requestedFlows;
     private final ConcurrentMap<AccessRequestPattern, Queue<ParkedFrame>> parkedFlows;
-    private final ConcurrentMap<AccessDecision.Authorization, AccessDecision> limitedDecisions;
-    private final Set<AccessDecision.Authorization> renewedVerdicts;
+    private final ConcurrentMap<AccessRequestPattern, List<AccessDecision>> limitedSessions;
+    private final Set<AccessRequestPattern> renewedVerdicts;
     private final AtomicInteger parkedFrameCount;
     private final ExecutorService parkedFlowExecutor;
     private final ScheduledExecutorService renewalExecutor;
-    private final DecisionCache outgoingDecisions;
-    private final DecisionCache incomingDecisions;
+    private final ConcurrentMap<AccessRequestPattern, DecisionCache> outgoingDecisions;
+    private final ConcurrentMap<AccessRequestPattern, DecisionCache> incomingDecisions;
 
     public AuthorizationManager(InetAddress authorizationAuthority,
                                 InetAddress authorizationScope,
@@ -117,11 +117,11 @@ public class AuthorizationManager {
         this.suppressedRequests = new ConcurrentHashMap<>();
         this.requestedFlows = new ConcurrentHashMap<>();
         this.parkedFlows = new ConcurrentHashMap<>();
-        this.limitedDecisions = new ConcurrentHashMap<>();
+        this.limitedSessions = new ConcurrentHashMap<>();
         this.renewedVerdicts = ConcurrentHashMap.newKeySet();
         this.parkedFrameCount = new AtomicInteger();
-        this.outgoingDecisions = new DecisionCache();
-        this.incomingDecisions = new DecisionCache();
+        this.outgoingDecisions = new ConcurrentHashMap<>();
+        this.incomingDecisions = new ConcurrentHashMap<>();
 
         ThreadFactory daemonThreadFactory = runnable -> {
             Thread thread = new Thread(runnable);
@@ -143,7 +143,8 @@ public class AuthorizationManager {
     }
 
     /**
-     * Authorizes an outgoing data frame by resolving the access decisions available for outgoing data frames. An
+     * Authorizes an outgoing data frame by resolving the access decisions that a session initialization delivered for
+     * its flow. An
      * outgoing data frame is forwarded to each next hop of the resolved decision, so that one payload exchange
      * message per next hop results.
      * <p>
@@ -165,7 +166,7 @@ public class AuthorizationManager {
         }
 
         Instant now = Instant.now();
-        Optional<DecisionResolution> optionalResolution = this.outgoingDecisions.getResolution(pattern, now);
+        Optional<DecisionResolution> optionalResolution = this.getResolution(Direction.OUTGOING, pattern, now);
         RequestedFlow flow = this.requestedFlows.get(pattern);
         if (Objects.nonNull(flow)) {
             flow.lastFrame = now;
@@ -188,6 +189,7 @@ public class AuthorizationManager {
             Instant now = Instant.now();
             this.renewRequestedFlows(now);
             this.renewVerdicts(now);
+            this.removeExpiredState();
         } catch (RuntimeException exception) {
             System.err.printf("[AC] Renewal of the access decisions failed: %s\n", exception);
         }
@@ -218,28 +220,35 @@ public class AuthorizationManager {
     }
 
     /**
-     * Requests the verdicts anew that limit an access decision and are about to expire, so that the decision outlives
-     * the verdict if the verifying PDP still vouches for it. A PEP does so independently of the session initializations
-     * it receives, as a next hop receives them only when the requesting PEP renews the decision.
+     * Verifies the session initializations anew whose verdicts limit an access decision and are about to expire, so
+     * that the decision outlives the verdict if the verifying PDP still vouches for it. A PEP does so independently of
+     * the session initializations it receives, as a next hop receives them only when the requesting PEP renews the
+     * decision. A session initialization is verified as a whole, and only while all of its decisions are valid, as
+     * one that is about to expire is replaced by the renewal of the flow.
      *
      * @param now the current point in time
      */
     void renewVerdicts(Instant now) {
         Instant deadline = now.plus(RENEWAL_MARGIN);
-        this.limitedDecisions.values().removeIf(decision -> !deadline.isBefore(decision.getValidUntil()));
-        this.limitedDecisions.forEach((authorization, decision) -> {
-            boolean isDue = this.getDirections(decision).stream()
-                    .map(this::getVerificationAuthority)
+        this.limitedSessions.values().removeIf(decisions -> decisions.stream()
+                .noneMatch(decision -> deadline.isBefore(decision.getValidUntil())));
+        this.limitedSessions.forEach((requestPattern, decisions) -> {
+            boolean isRenewable = decisions.stream().allMatch(decision -> deadline.isBefore(decision.getValidUntil()));
+            boolean isDue = this.getVerificationAuthorities(decisions).stream()
+                    .map(authority -> this.retainedVerdicts.get(new RetainedVerification(authority, requestPattern)))
                     .filter(Objects::nonNull)
-                    .map(authority -> this.retainedVerdicts.get(new RetainedVerdict(authority, authorization)))
-                    .filter(Objects::nonNull)
-                    .anyMatch(verdict -> !deadline.isBefore(verdict.getValidUntil()));
-            if (isDue && this.renewedVerdicts.add(authorization)) {
+                    .anyMatch(verdicts -> decisions.stream().anyMatch(decision -> {
+                        AccessDecisionVerdict verdict = verdicts.get(decision.getAuthorization());
+                        return Objects.nonNull(verdict) && verdict.isVerified()
+                                && decision.getValidUntil().isAfter(verdict.getValidUntil())
+                                && !deadline.isBefore(verdict.getValidUntil());
+                    }));
+            if (isRenewable && isDue && this.renewedVerdicts.add(requestPattern)) {
                 this.parkedFlowExecutor.execute(() -> {
                     try {
-                        this.installDecisions(List.of(decision));
+                        this.installDecisions(requestPattern, decisions);
                     } finally {
-                        this.renewedVerdicts.remove(authorization);
+                        this.renewedVerdicts.remove(requestPattern);
                     }
                 });
             }
@@ -247,8 +256,23 @@ public class AuthorizationManager {
     }
 
     /**
-     * Authorizes an incoming data frame by resolving the access decisions available for incoming data frames. An
-     * incoming data frame is accepted only if the resolved decision grants it and permits this PEP to receive it.
+     * Removes the access decisions and verdicts of the flows whose period of validity has elapsed, so that a PEP
+     * enforcing many short-lived flows cannot exhaust its memory.
+     */
+    private void removeExpiredState() {
+        for (ConcurrentMap<AccessRequestPattern, DecisionCache> flowDecisions : List.of(this.outgoingDecisions,
+                this.incomingDecisions)) {
+            flowDecisions.keySet().forEach(pattern -> flowDecisions.computeIfPresent(pattern,
+                    (key, cache) -> cache.hasValidDecision() ? cache : null));
+        }
+        this.retainedVerdicts.values().removeIf(verdicts -> verdicts.values().stream()
+                .noneMatch(AccessDecisionVerdict::isValid));
+    }
+
+    /**
+     * Authorizes an incoming data frame by resolving the access decisions that a session initialization delivered for
+     * its flow. An incoming data frame is accepted only if the resolved decision grants it and permits this PEP to
+     * receive it.
      *
      * @param message the payload exchange message carrying the incoming data frame
      * @return the data frame to be delivered, or an empty optional if it has to be dropped.
@@ -260,7 +284,7 @@ public class AuthorizationManager {
         }
 
         AccessRequestPattern pattern = PatternFactory.derivePatternFrom(message.getPayload());
-        Optional<DecisionResolution> optionalResolution = this.incomingDecisions.getResolution(pattern,
+        Optional<DecisionResolution> optionalResolution = this.getResolution(Direction.INCOMING, pattern,
                 Instant.now());
         if (optionalResolution.filter(DecisionResolution::isGranting)
                 .filter(resolution -> resolution.isNextHop(this.authorizationScope)).isPresent()) {
@@ -283,7 +307,9 @@ public class AuthorizationManager {
         // enforcement of such a frame resolves the conflicts between all decisions of the session initialization, so
         // that a frame released beforehand would be enforced using an incomplete set of decisions.
         List<AccessDecision> validDecisions = decisions.stream().filter(AccessDecision::isValid).toList();
-        this.installDecisions(validDecisions);
+        if (!validDecisions.isEmpty()) {
+            this.installDecisions(message.getRequestPattern(), validDecisions);
+        }
 
         // The session initialization releases the frames awaiting it, whether or not its decisions became effective:
         // a released frame resolves the decisions available afterwards and is dropped if none governs it. It answers
@@ -293,8 +319,7 @@ public class AuthorizationManager {
         this.retainRenewedFlow(message.getRequestPattern());
 
         System.out.printf("[AC] Session initialization of %d decisions processed: %d incoming, %d outgoing"
-                        + " decisions cached.\n", decisions.size(), this.incomingDecisions.getDecisionCount(),
-                this.outgoingDecisions.getDecisionCount());
+                + " flows cached.\n", decisions.size(), this.incomingDecisions.size(), this.outgoingDecisions.size());
     }
 
     public void processMessage(AccessVerificationMessage message) {
@@ -303,31 +328,37 @@ public class AuthorizationManager {
                 || !this.isVerificationAuthority(message.getSource())) {
             return;
         }
-        this.resolveVerifications(message.getSource(), message.getPayload());
+        this.resolveVerifications(message.getSource(), message.getRequestPattern(), message.getPayload());
     }
 
     /**
-     * Installs the access decisions of a session initialization in the local session state. Each decision is written
-     * into the decision cache of the direction it governs, which requires the green light of the PDP that verifies
+     * Installs the access decisions of a session initialization in the decision caches of its flow. Each decision is
+     * written into the cache of the direction it governs, which requires the green light of the PDP that verifies
      * that direction: a verifying PDP vouches for the decisions written into the cache of its own direction, so that
      * a decision governing both directions requires the green light of both verifying PDPs. A direction for which no
-     * verifying PDP is configured is written without verification.
+     * verifying PDP is configured is written without verification. The decisions are written into the caches of the
+     * flow the session initialization answers only, as a compromised PDP could otherwise have a set of decisions
+     * confirmed for another flow, for which it is complete, and have it enforced for this one.
      *
-     * @param decisions the valid access decisions of a session initialization
+     * @param requestPattern the access request pattern that the session initialization answers
+     * @param decisions      the valid access decisions of the session initialization
      */
-    private void installDecisions(List<AccessDecision> decisions) {
-        // The decisions are verified in one request per verifying PDP, so that one round trip per PDP suffices for a
-        // whole session initialization.
+    private void installDecisions(AccessRequestPattern requestPattern, List<AccessDecision> decisions) {
+        // All decisions of the session initialization are submitted to each verifying PDP, which confirms them only if
+        // they include each of its own decisions for the flow. One round trip per PDP suffices for a whole session
+        // initialization.
         Map<InetAddress, Map<AccessDecision, AccessDecisionVerdict>> verdicts = new HashMap<>();
-        this.getDecisionsByAuthority(decisions).forEach((authority, authorityDecisions) ->
-                verdicts.put(authority, this.getVerdicts(authority, List.copyOf(authorityDecisions))));
+        for (InetAddress authority : this.getVerificationAuthorities(decisions)) {
+            verdicts.put(authority, this.getVerdicts(authority, requestPattern, decisions));
+        }
 
+        boolean isLimited = false;
         for (AccessDecision decision : decisions) {
             for (Direction direction : this.getDirections(decision)) {
                 InetAddress authority = this.getVerificationAuthority(direction);
                 if (Objects.isNull(authority)) {
                     // The server-aided verification is disabled for this direction
-                    this.getDecisions(direction).addDecision(decision);
+                    this.addDecision(direction, requestPattern, decision);
                     continue;
                 }
 
@@ -335,13 +366,10 @@ public class AuthorizationManager {
                 if (Objects.nonNull(verdict) && verdict.isVerified()) {
                     // The verifying PDP vouches for the decision until the verdict expires, whatever validity the
                     // issuing PDP states, so that a compromised PDP cannot extend a confirmed decision.
-                    this.getDecisions(direction).addDecision(decision.constructLimitedTo(verdict.getValidUntil()));
-                    if (decision.getValidUntil().isAfter(verdict.getValidUntil())) {
-                        this.limitedDecisions.put(decision.getAuthorization(), decision);
-                    }
+                    this.addDecision(direction, requestPattern, decision.constructLimitedTo(verdict.getValidUntil()));
+                    isLimited |= decision.getValidUntil().isAfter(verdict.getValidUntil());
                     continue;
                 }
-                this.limitedDecisions.remove(decision.getAuthorization());
 
                 // The session initialization is discarded without informing the issuing PDP. The outcome is retained
                 // for the period of validity of the verdict, so that it is disclosed neither by a repeated access
@@ -349,64 +377,84 @@ public class AuthorizationManager {
                 System.out.printf("[AC] Unverifiable access decision discarded: %s does not confirm a %s decision.\n",
                         authority.getHostAddress(), decision.getAction());
                 if (direction == Direction.OUTGOING) {
-                    this.suppressRequests(decision.getPattern(), Objects.isNull(verdict)
+                    this.suppressRequests(requestPattern, Objects.isNull(verdict)
                             ? Instant.now().plus(UNREACHABLE_AUTHORITY_BACKOFF) : verdict.getValidUntil());
                 }
             }
         }
+        if (isLimited) {
+            this.limitedSessions.put(requestPattern, decisions);
+        } else {
+            this.limitedSessions.remove(requestPattern);
+        }
+    }
+
+    private void addDecision(Direction direction, AccessRequestPattern requestPattern, AccessDecision decision) {
+        // Atomic per flow, so that the removal of an expired cache cannot discard the decision being added
+        this.getFlowDecisions(direction).compute(requestPattern, (key, cache) -> {
+            DecisionCache flowCache = Objects.isNull(cache) ? new DecisionCache() : cache;
+            flowCache.addDecision(decision);
+            return flowCache;
+        });
+    }
+
+    private Optional<DecisionResolution> getResolution(Direction direction, AccessRequestPattern pattern,
+                                                       Instant instant) {
+        DecisionCache cache = this.getFlowDecisions(direction).get(pattern);
+        return Objects.isNull(cache) ? Optional.empty() : cache.getResolution(pattern, instant);
     }
 
     /**
-     * Gets the access decisions of a session initialization that each verifying PDP has to vouch for, i.e. those
-     * written into the decision cache of the direction that the PDP verifies.
+     * Gets the verifying PDPs that have to vouch for at least one access decision of a session initialization, i.e.
+     * those verifying a direction whose decision cache one of the decisions is written into.
      *
      * @param decisions the valid access decisions of a session initialization
-     * @return the access decisions to be verified, by the address of the verifying PDP.
+     * @return the addresses of the verifying PDPs.
      */
-    private Map<InetAddress, Set<AccessDecision>> getDecisionsByAuthority(List<AccessDecision> decisions) {
-        Map<InetAddress, Set<AccessDecision>> decisionsByAuthority = new HashMap<>();
+    private Set<InetAddress> getVerificationAuthorities(List<AccessDecision> decisions) {
+        Set<InetAddress> authorities = new LinkedHashSet<>();
         for (AccessDecision decision : decisions) {
             for (Direction direction : this.getDirections(decision)) {
                 InetAddress authority = this.getVerificationAuthority(direction);
                 if (Objects.nonNull(authority)) {
-                    decisionsByAuthority.computeIfAbsent(authority, key -> new LinkedHashSet<>()).add(decision);
+                    authorities.add(authority);
                 }
             }
         }
-        return decisionsByAuthority;
+        return authorities;
     }
 
     /**
-     * Gets the verdicts of a verifying PDP for the given access decisions. A verdict that is still valid is retained
-     * rather than requested again, so that the verification of a renewed session initialization costs no round trip
-     * as long as the verdicts of its decisions hold.
+     * Gets the verdicts of a verifying PDP for the access decisions of a session initialization. The verdicts of a
+     * previous verification of the same flow are reused rather than requested again if they concern the same
+     * authorizations and still hold, so that the verification of a renewed session initialization costs no round
+     * trip. They are not reused for another set of authorizations, as the verifying PDP confirms a set only if it is
+     * complete.
      *
-     * @param authority the address of the verifying PDP
-     * @param decisions the access decisions to be verified
+     * @param authority      the address of the verifying PDP
+     * @param requestPattern the access request pattern that the session initialization answers
+     * @param decisions      the valid access decisions of the session initialization
      * @return the verdict per access decision, which contains no verdict for a decision the PDP did not answer for.
      */
     private Map<AccessDecision, AccessDecisionVerdict> getVerdicts(InetAddress authority,
+                                                                   AccessRequestPattern requestPattern,
                                                                    List<AccessDecision> decisions) {
-        Map<AccessDecision, AccessDecisionVerdict> verdicts = new HashMap<>();
-        List<AccessDecision> unverifiedDecisions = new ArrayList<>();
-        for (AccessDecision decision : decisions) {
-            AccessDecisionVerdict verdict = this.retainedVerdicts
-                    .get(new RetainedVerdict(authority, decision.getAuthorization()));
-            if (Objects.nonNull(verdict) && verdict.isValid() && this.isVerdictReusable(verdict, decision)) {
-                verdicts.put(decision, verdict);
-            } else {
-                unverifiedDecisions.add(decision);
-            }
-        }
-        if (unverifiedDecisions.isEmpty()) {
+        RetainedVerification retainedVerification = new RetainedVerification(authority, requestPattern);
+        Map<AccessDecision.Authorization, AccessDecisionVerdict> retained = this.retainedVerdicts
+                .get(retainedVerification);
+        if (Objects.nonNull(retained) && this.isVerificationReusable(retained, decisions)) {
+            Map<AccessDecision, AccessDecisionVerdict> verdicts = new HashMap<>();
+            decisions.forEach(decision -> verdicts.put(decision, retained.get(decision.getAuthorization())));
             return verdicts;
         }
 
-        // Request the verdicts of the verifying PDP for the decisions without a retained verdict
-        PendingVerification pendingVerification = new PendingVerification(authority, List.copyOf(unverifiedDecisions));
+        // Request the verdicts of the verifying PDP for all decisions of the session initialization
+        PendingVerification pendingVerification = new PendingVerification(authority, requestPattern,
+                List.copyOf(decisions));
         RequestableAccessVerification requestableVerification = this.requestedVerifications
                 .computeIfAbsent(pendingVerification, key -> new RequestableAccessVerification(this.messageEgress,
-                        this.authenticationClient.getSigner(), key.authority(), key.decisions()));
+                        this.authenticationClient.getSigner(), key.authority(), key.requestPattern(),
+                        key.decisions()));
 
         // Wait until the verifying PDP responded
         List<AccessDecisionVerdict> response;
@@ -415,21 +463,40 @@ public class AuthorizationManager {
         } catch (RequestTimeoutException exception) {
             System.out.printf("[AC] Unverified session initialization discarded: %s unreachable.\n",
                     authority.getHostAddress());
-            return verdicts;
+            return Map.of();
         } finally {
             this.requestedVerifications.remove(pendingVerification, requestableVerification);
         }
 
-        // Retain the verdicts of the decisions that were verified, so that they need no further round trip
+        // Retain the verdicts of the verification, so that a renewed session initialization needs no further round trip
+        Map<AccessDecision, AccessDecisionVerdict> verdicts = new HashMap<>();
+        Map<AccessDecision.Authorization, AccessDecisionVerdict> retainedVerdicts = new HashMap<>();
         for (AccessDecisionVerdict verdict : response) {
-            if (!unverifiedDecisions.contains(verdict.getDecision())) {
-                continue;
+            if (decisions.contains(verdict.getDecision())) {
+                verdicts.put(verdict.getDecision(), verdict);
+                retainedVerdicts.put(verdict.getDecision().getAuthorization(), verdict);
             }
-            this.retainedVerdicts.put(new RetainedVerdict(authority,
-                    verdict.getDecision().getAuthorization()), verdict);
-            verdicts.put(verdict.getDecision(), verdict);
         }
+        this.retainedVerdicts.put(retainedVerification, Map.copyOf(retainedVerdicts));
         return verdicts;
+    }
+
+    /**
+     * Checks whether the retained verdicts of a flow apply to the access decisions of a session initialization, i.e.
+     * whether they concern the same authorizations and each of them applies to its decision.
+     *
+     * @param verdicts  the retained verdicts of the flow, by authorization
+     * @param decisions the valid access decisions of the session initialization
+     * @return {@code true} if the verdicts apply, {@code false} if they have to be requested again.
+     */
+    private boolean isVerificationReusable(Map<AccessDecision.Authorization, AccessDecisionVerdict> verdicts,
+                                           List<AccessDecision> decisions) {
+        Set<AccessDecision.Authorization> authorizations = decisions.stream().map(AccessDecision::getAuthorization)
+                .collect(Collectors.toSet());
+        return verdicts.keySet().equals(authorizations) && decisions.stream().allMatch(decision -> {
+            AccessDecisionVerdict verdict = verdicts.get(decision.getAuthorization());
+            return verdict.isValid() && this.isVerdictReusable(verdict, decision);
+        });
     }
 
     /**
@@ -459,10 +526,8 @@ public class AuthorizationManager {
      * not succeed in time.
      * <p>
      * The access request of a flow is performed even if a more general access decision of another flow matches the
-     * data frame. Such a decision does not state the decisions of the policies that match this flow more
-     * specifically, so that enforcing it would enforce a policy set that depends on the flow which happened to be
-     * requested first: a denial that excludes this flow from a more generally granted one would never reach this
-     * PEP.
+     * data frame, as the decisions of a flow are held in caches of their own: such a decision does not state the
+     * decisions of the policies that match this flow more specifically.
      *
      * @param pattern    the access request pattern of the data frame
      * @param flow       the state of the flow of the data frame, or {@code null} if it was not requested yet
@@ -532,7 +597,7 @@ public class AuthorizationManager {
         boolean isAnswered = true;
         try {
             requestableDecision.get();
-            this.retainRequestedFlow(pattern, this.outgoingDecisions.getResolution(pattern, Instant.now()));
+            this.retainRequestedFlow(pattern, this.getResolution(Direction.OUTGOING, pattern, Instant.now()));
         } catch (RequestTimeoutException | IllegalStateException exception) {
             isAnswered = false;
             this.requestedDecisions.remove(pattern, requestableDecision);
@@ -544,7 +609,7 @@ public class AuthorizationManager {
              frame = this.pollParkedFrame(pattern)) {
             try {
                 frame.forwarder().accept(isAnswered ? constructMessages(frame.packet(),
-                        this.outgoingDecisions.getResolution(pattern, Instant.now())) : List.of());
+                        this.getResolution(Direction.OUTGOING, pattern, Instant.now())) : List.of());
             } catch (RuntimeException exception) {
                 System.err.printf("[AC] Release of a parked data frame failed: %s\n", exception);
             }
@@ -618,16 +683,16 @@ public class AuthorizationManager {
     private void retainRenewedFlow(AccessRequestPattern pattern) {
         RequestedFlow flow = this.requestedFlows.get(pattern);
         if (Objects.nonNull(flow)) {
-            this.outgoingDecisions.getResolution(pattern, Instant.now())
+            this.getResolution(Direction.OUTGOING, pattern, Instant.now())
                     .ifPresent(resolution -> flow.validUntil = resolution.validUntil());
         }
     }
 
     /**
-     * Suppresses the access requests for the data frames of a flow pattern until the given point in time, after
-     * which the unverifiable access decision of that flow is requested and verified anew.
+     * Suppresses the access requests of a flow until the given point in time, after which its session initialization
+     * is requested and verified anew.
      *
-     * @param pattern    the flow pattern of the unverifiable access decision
+     * @param pattern    the access request pattern of the flow whose session initialization was not confirmed
      * @param validUntil the point in time until the access requests are suppressed
      */
     private void suppressRequests(AccessRequestPattern pattern, Instant validUntil) {
@@ -637,16 +702,15 @@ public class AuthorizationManager {
     }
 
     /**
-     * Checks whether the access requests for a data frame are suppressed, i.e. whether this PEP holds an unexpired
-     * negative verdict for a flow pattern that matches the data frame.
+     * Checks whether the access requests of the flow of a data frame are suppressed, i.e. whether this PEP holds an
+     * unexpired negative verdict for the session initialization of that flow.
      *
      * @param pattern the access request pattern of the data frame
      * @return {@code true} if no access request is to be performed, {@code false} otherwise.
      */
     private boolean isRequestSuppressed(AccessRequestPattern pattern) {
-        Instant instant = Instant.now();
-        return this.suppressedRequests.entrySet().stream()
-                .anyMatch(entry -> instant.isBefore(entry.getValue()) && pattern.contains(entry.getKey()));
+        Instant validUntil = this.suppressedRequests.get(pattern);
+        return Objects.nonNull(validUntil) && Instant.now().isBefore(validUntil);
     }
 
     /**
@@ -678,12 +742,12 @@ public class AuthorizationManager {
     }
 
     /**
-     * Gets the decision cache of a direction.
+     * Gets the decision caches of a direction, one per flow.
      *
      * @param direction the direction in question
-     * @return the access decisions enforced for the data frames of the given direction.
+     * @return the decision caches of the given direction, by access request pattern of their flow.
      */
-    private DecisionCache getDecisions(Direction direction) {
+    private ConcurrentMap<AccessRequestPattern, DecisionCache> getFlowDecisions(Direction direction) {
         return direction == Direction.INCOMING ? this.incomingDecisions : this.outgoingDecisions;
     }
 
@@ -702,12 +766,14 @@ public class AuthorizationManager {
         }
     }
 
-    private void resolveVerifications(InetAddress authority, List<AccessDecisionVerdict> verdicts) {
+    private void resolveVerifications(InetAddress authority, AccessRequestPattern requestPattern,
+                                      List<AccessDecisionVerdict> verdicts) {
         Set<AccessDecision> verifiedDecisions = verdicts.stream().map(AccessDecisionVerdict::getDecision)
                 .collect(Collectors.toUnmodifiableSet());
         requestedVerifications.entrySet().stream().parallel()
                 .filter(entry -> entry.getValue().isUnavailable()
                         && entry.getKey().authority().equals(authority)
+                        && entry.getKey().requestPattern().equals(requestPattern)
                         && verifiedDecisions.containsAll(entry.getKey().decisions()))
                 .forEach(entry -> entry.getValue().set(verdicts));
     }
@@ -751,27 +817,28 @@ public class AuthorizationManager {
     }
 
     /**
-     * Identifies a pending access decision verification by the verifying PDP that it was requested from and by the
-     * access decisions that it concerns. The verifying PDP is part of the identity, so that the response of one
-     * verifying PDP cannot satisfy a verification requested from another one, e.g. if the verification of incoming
-     * and of outgoing access decisions is delegated to two different PDPs.
+     * Identifies a pending access decision verification by the verifying PDP that it was requested from, the flow,
+     * and the access decisions that it concerns. The response of one verifying PDP therefore cannot satisfy a
+     * verification requested from another one, and the verdicts for one flow cannot satisfy the verification of
+     * another flow.
      *
-     * @param authority the address of the verifying PDP the verification was requested from
-     * @param decisions the access decisions to be verified
+     * @param authority      the address of the verifying PDP the verification was requested from
+     * @param requestPattern the access request pattern of the flow
+     * @param decisions      the access decisions to be verified
      */
-    private record PendingVerification(InetAddress authority, List<AccessDecision> decisions) {
+    private record PendingVerification(InetAddress authority, AccessRequestPattern requestPattern,
+                                       List<AccessDecision> decisions) {
     }
 
     /**
-     * Identifies a retained {@link AccessDecisionVerdict verdict} by the verifying PDP that issued it and by the
-     * {@link AccessDecision.Authorization authorization} it concerns. The verdict of one verifying PDP is therefore
-     * not reused for the direction that another one verifies, whereas the renewed access decision of a policy
-     * reuses the verdict of its predecessor, as the two state an equal authorization and a verdict is retained only
-     * for as long as both PDPs vouch for their decision.
+     * Identifies the retained verdicts of a verification by the verifying PDP that issued them and by the flow they
+     * concern. The verdicts of one verifying PDP are therefore not reused for the direction that another one
+     * verifies, nor for another flow, whereas the renewed session initialization of a flow reuses the verdicts of its
+     * predecessor if it states the same authorizations.
      *
-     * @param authority     the address of the verifying PDP that issued the verdict
-     * @param authorization the authorization the verdict concerns
+     * @param authority      the address of the verifying PDP that issued the verdicts
+     * @param requestPattern the access request pattern of the flow
      */
-    private record RetainedVerdict(InetAddress authority, AccessDecision.Authorization authorization) {
+    private record RetainedVerification(InetAddress authority, AccessRequestPattern requestPattern) {
     }
 }
