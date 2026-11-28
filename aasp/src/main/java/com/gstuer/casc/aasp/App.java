@@ -67,14 +67,12 @@ public class App {
             return;
         }
 
-        // Parse the address at which the PDPs reach this AASP, which identifies the attributes it publishes
+        // Parse the address at which the PDPs reach this AASP, which identifies the attributes it publishes. The AASP
+        // binds to this address, as a PDP accepts attribute values only from their provider, so that an AASP bound to
+        // another address could not answer for the attributes it publishes.
         InetAddress provider;
-        InetAddress bindAddress = null;
         try {
             provider = InetAddress.getByName(commandLine.getOptionValue("provider"));
-            if (commandLine.hasOption("bind")) {
-                bindAddress = InetAddress.getByName(commandLine.getOptionValue("bind"));
-            }
         } catch (UnknownHostException exception) {
             System.err.println("Resolving provider hostname failed: " + exception.getMessage());
             return;
@@ -112,8 +110,8 @@ public class App {
         }
 
         // Construct ingress and egress handlers
-        AccessControlMessageEgressHandler egressHandler = new AccessControlMessageEgressHandler(bindAddress, UDP_PORT_OUTGOING, UDP_PORT_INCOMING, egressQueue);
-        AccessControlMessageIngressHandler ingressHandler = new AccessControlMessageIngressHandler(bindAddress, UDP_PORT_INCOMING, controller::handleRequest);
+        AccessControlMessageEgressHandler egressHandler = new AccessControlMessageEgressHandler(provider, UDP_PORT_OUTGOING, UDP_PORT_INCOMING, egressQueue);
+        AccessControlMessageIngressHandler ingressHandler = new AccessControlMessageIngressHandler(provider, UDP_PORT_INCOMING, controller::handleRequest);
 
         // Start handler threads
         ExecutorService threadPool = Executors.newFixedThreadPool(2);
@@ -166,8 +164,8 @@ public class App {
                 .build());
         options.addOption(Option.builder()
                 .longOpt("provider")
-                .desc("set the hostname or address at which the PDPs reach this AASP, which identifies the attributes"
-                        + " it publishes together with their names")
+                .desc("set the local hostname or address at which the PDPs reach this AASP and to which it binds, which"
+                        + " identifies the attributes it publishes together with their names")
                 .numberOfArgs(1)
                 .argName("hostname")
                 .required(enableRequiredOptions)
@@ -178,12 +176,6 @@ public class App {
                 .numberOfArgs(1)
                 .argName("path")
                 .required(enableRequiredOptions)
-                .build());
-        options.addOption(Option.builder()
-                .longOpt("bind")
-                .desc("set the address this component uses, so that several components can share a host")
-                .numberOfArgs(1)
-                .argName("address")
                 .build());
         options.addOption(Option.builder("h")
                 .longOpt("help")
