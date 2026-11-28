@@ -2,6 +2,7 @@ package com.gstuer.casc.pep;
 
 import com.gstuer.casc.common.cryptography.Authenticator;
 import com.gstuer.casc.common.cryptography.AuthenticatorFactory;
+import com.gstuer.casc.pep.access.AuthorizationManager;
 import com.gstuer.casc.pep.forwarding.ForwardingBridge;
 import com.gstuer.casc.pep.predicate.ArpPredicate;
 import com.gstuer.casc.pep.predicate.IcmpV4Predicate;
@@ -24,6 +25,7 @@ import org.pcap4j.util.LinkLayerAddress;
 
 import java.net.InetAddress;
 import java.net.UnknownHostException;
+import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
 
@@ -121,6 +123,22 @@ public class App {
             }
         }
 
+        // Parse the time after which an idle flow is no longer renewed
+        Duration idleFlowTimeout = AuthorizationManager.DEFAULT_IDLE_FLOW_TIMEOUT;
+        if (commandLine.hasOption("idle-timeout")) {
+            try {
+                idleFlowTimeout = Duration.ofMillis(Math.round(
+                        Double.parseDouble(commandLine.getOptionValue("idle-timeout")) * 1000));
+            } catch (NumberFormatException exception) {
+                System.err.println("Parsing idle timeout failed: " + exception.getMessage());
+                return;
+            }
+            if (idleFlowTimeout.isNegative() || idleFlowTimeout.isZero()) {
+                System.err.println("Parsing idle timeout failed: The timeout must be positive.");
+                return;
+            }
+        }
+
         // Parse authenticator from command line arguments
         Optional<Authenticator<?, ?>> optionalAuthenticator = AuthenticatorFactory.createByIdentifier(commandLine.getOptionValue("crypto"));
         if (optionalAuthenticator.isEmpty()) {
@@ -147,6 +165,8 @@ public class App {
                     authenticationAuthority, authenticator, new ArpPredicate(),
                     new IcmpV4Predicate(), new LldpPredicate(), new PtpPredicate(), new PrpPredicate(),
                     new StpPredicate(), new SshOverTcpPredicate());
+            networkBridge.setIdleFlowTimeout(idleFlowTimeout);
+            System.out.printf("Idle Flow Timeout: %d ms\n", idleFlowTimeout.toMillis());
             networkBridge.open();
         }
     }
@@ -236,6 +256,13 @@ public class App {
                 .numberOfArgs(2)
                 // The argument name renders both expected values in the help dialog.
                 .argName("incoming> <outgoing")
+                .build());
+        options.addOption(Option.builder()
+                .longOpt("idle-timeout")
+                .desc("set the time in seconds after its last data frame until a flow is no longer renewed (default "
+                        + AuthorizationManager.DEFAULT_IDLE_FLOW_TIMEOUT.toSeconds() + ")")
+                .hasArg()
+                .argName("seconds")
                 .build());
         options.addOption(Option.builder("f")
                 .longOpt("forward")

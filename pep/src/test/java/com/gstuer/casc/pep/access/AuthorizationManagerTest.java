@@ -35,6 +35,7 @@ import java.net.InetAddress;
 import java.net.UnknownHostException;
 import java.security.InvalidKeyException;
 import java.security.SignatureException;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -911,6 +912,31 @@ public class AuthorizationManagerTest {
         manager.renewRequestedFlows(decision.getValidUntil());
 
         assertTrue(this.egress.isEmpty(), "An idle flow must not be renewed.");
+    }
+
+    /**
+     * The idle flow timeout is configurable, e.g. for an experiment whose every exchange has to start a flow anew. A
+     * flow whose last data frame is older than the timeout is not renewed, whereas the default timeout renews it.
+     */
+    @Test
+    public void testConfiguredIdleTimeoutEndsTheRenewal() throws Exception {
+        AuthorizationManager shortTimeout = new AuthorizationManager(this.authorizationAuthority, this.scope, null, null,
+                Duration.ofSeconds(1), this.authenticationClient, this.egress);
+        AccessDecision decision = new AccessDecision(pattern(), AccessDecision.Action.GRANT, this.nextHop,
+                Instant.now().plusSeconds(2));
+        assertEquals(1, this.establishOutgoingFlow(shortTimeout, decision).size());
+        this.egress.clear();
+
+        shortTimeout.renewRequestedFlows(decision.getValidUntil().minusMillis(100));
+        assertTrue(this.egress.isEmpty(), "A flow idle for longer than the configured timeout must not be renewed.");
+
+        AuthorizationManager defaultTimeout = this.createManager(null, null);
+        assertEquals(1, this.establishOutgoingFlow(defaultTimeout, decision).size());
+        this.egress.clear();
+        defaultTimeout.renewRequestedFlows(decision.getValidUntil().minusMillis(100));
+        assertInstanceOf(AccessRequestMessage.class, this.pollEgress(), "The default timeout renews the flow.");
+        shortTimeout.close();
+        defaultTimeout.close();
     }
 
     /**

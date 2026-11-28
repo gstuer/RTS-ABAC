@@ -7,6 +7,7 @@ import com.gstuer.casc.common.ingress.AccessControlMessageIngressHandler;
 import com.gstuer.casc.common.ingress.PacketIngressHandler;
 import com.gstuer.casc.common.message.AccessControlMessage;
 import com.gstuer.casc.pep.access.AccessController;
+import com.gstuer.casc.pep.access.AuthorizationManager;
 import com.gstuer.casc.pep.predicate.PacketPredicate;
 import org.pcap4j.core.PcapAddress;
 import org.pcap4j.core.PcapNativeException;
@@ -14,6 +15,7 @@ import org.pcap4j.core.PcapNetworkInterface;
 import org.pcap4j.packet.Packet;
 
 import java.net.InetAddress;
+import java.time.Duration;
 import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.BlockingQueue;
@@ -39,6 +41,7 @@ public class NetworkBridge {
     private final BlockingQueue<AccessControlMessage<?>> egressQueueMessage;
     private final BlockingQueue<AccessControlMessage<?>> egressQueuePayload;
     private final PacketPredicate bypassPredicate;
+    private Duration idleFlowTimeout = AuthorizationManager.DEFAULT_IDLE_FLOW_TIMEOUT;
 
     private PacketEgressHandler egressHandlerInsecure;
     private PacketEgressHandler egressHandlerSecure;
@@ -97,6 +100,16 @@ public class NetworkBridge {
         this.bypassPredicate = composedPredicate;
     }
 
+    /**
+     * Sets the time after its last data frame until a flow is no longer renewed. It takes effect when the bridge is
+     * opened.
+     *
+     * @param idleFlowTimeout the idle flow timeout
+     */
+    public void setIdleFlowTimeout(Duration idleFlowTimeout) {
+        this.idleFlowTimeout = Objects.requireNonNull(idleFlowTimeout);
+    }
+
     public void open() {
         // If bridge is already open, ignore method call
         if ((this.egressHandlerInsecure != null || this.egressHandlerSecure != null
@@ -119,7 +132,7 @@ public class NetworkBridge {
         InetAddress authorizationScope = insecureAddresses.get(0).getAddress();
         this.accessController = new AccessController(this.egressQueueMessage, this.egressQueuePayload, this.egressQueueSecure,
                 this.authorizationAuthority, authorizationScope, this.incomingVerificationAuthority,
-                this.outgoingVerificationAuthority, this.authenticationAuthority, authenticator);
+                this.outgoingVerificationAuthority, this.idleFlowTimeout, this.authenticationAuthority, authenticator);
 
         // Specify ingress packet consumers
         Consumer<Packet> egressEnqueueInsecure = this.egressQueueInsecure::offer;

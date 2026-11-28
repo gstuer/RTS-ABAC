@@ -11,6 +11,7 @@ import com.gstuer.casc.common.message.PayloadExchangeMessage;
 import org.pcap4j.packet.Packet;
 
 import java.net.InetAddress;
+import java.time.Duration;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -41,13 +42,24 @@ public class AccessController {
                             InetAddress authorizationAuthority, InetAddress authorizationScope,
                             InetAddress incomingVerificationAuthority, InetAddress outgoingVerificationAuthority,
                             InetAddress authenticationAuthority, Authenticator<?, ?> authenticator) {
+        this(messageEgress, payloadEgress, packetEgress, authorizationAuthority, authorizationScope,
+                incomingVerificationAuthority, outgoingVerificationAuthority,
+                AuthorizationManager.DEFAULT_IDLE_FLOW_TIMEOUT, authenticationAuthority, authenticator);
+    }
+
+    public AccessController(BlockingQueue<AccessControlMessage<?>> messageEgress,
+                            BlockingQueue<AccessControlMessage<?>> payloadEgress, BlockingQueue<Packet> packetEgress,
+                            InetAddress authorizationAuthority, InetAddress authorizationScope,
+                            InetAddress incomingVerificationAuthority, InetAddress outgoingVerificationAuthority,
+                            Duration idleFlowTimeout, InetAddress authenticationAuthority,
+                            Authenticator<?, ?> authenticator) {
         this.payloadEgress = Objects.requireNonNull(payloadEgress);
         this.packetEgress = Objects.requireNonNull(packetEgress);
         this.authenticationClient = new AuthenticationClient(authenticationAuthority, authenticator,
                 Objects.requireNonNull(messageEgress));
         this.authorizationManager = new AuthorizationManager(authorizationAuthority, authorizationScope,
-                incomingVerificationAuthority, outgoingVerificationAuthority, this.authenticationClient,
-                messageEgress);
+                incomingVerificationAuthority, outgoingVerificationAuthority, idleFlowTimeout,
+                this.authenticationClient, messageEgress);
     }
 
     /**

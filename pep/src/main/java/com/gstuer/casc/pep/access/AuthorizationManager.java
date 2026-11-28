@@ -55,14 +55,18 @@ public class AuthorizationManager {
     // Shorter than the time a PDP renews its access decisions before they expire, and allows for one repeated request.
     private final TemporalAmount RENEWAL_MARGIN = Duration.ofMillis(200);
     private final TemporalAmount RENEWAL_RETRY_PERIOD = Duration.ofMillis(100);
-    // Exceeds the pause of a flow that is silent in normal operation, e.g. the heartbeat of a GOOSE publisher.
-    private final TemporalAmount IDLE_FLOW_TIMEOUT = Duration.ofMinutes(5);
+    /**
+     * The default time after its last data frame until a flow is no longer renewed. It exceeds the pause of a flow
+     * that is silent in normal operation, e.g. the heartbeat of a GOOSE publisher.
+     */
+    public static final Duration DEFAULT_IDLE_FLOW_TIMEOUT = Duration.ofMinutes(5);
     private final TemporalAmount UNREACHABLE_AUTHORITY_BACKOFF = Duration.ofSeconds(1);
 
     private final InetAddress authorizationAuthority;
     private final InetAddress authorizationScope;
     private final InetAddress incomingVerificationAuthority;
     private final InetAddress outgoingVerificationAuthority;
+    private final Duration idleFlowTimeout;
     private final AuthenticationClient authenticationClient;
     private final BlockingQueue<AccessControlMessage<?>> messageEgress;
     private final ConcurrentMap<AccessRequestPattern, RequestableAccessDecision> requestedDecisions;
@@ -105,6 +109,34 @@ public class AuthorizationManager {
                                 InetAddress outgoingVerificationAuthority,
                                 AuthenticationClient authenticationClient,
                                 BlockingQueue<AccessControlMessage<?>> messageEgress) {
+        this(authorizationAuthority, authorizationScope, incomingVerificationAuthority, outgoingVerificationAuthority,
+                DEFAULT_IDLE_FLOW_TIMEOUT, authenticationClient, messageEgress);
+    }
+
+    /**
+     * Constructs a new {@link AuthorizationManager authorization manager} with a given idle flow timeout.
+     *
+     * @param authorizationAuthority        the address of the PDP that issues the session initializations
+     * @param authorizationScope            the address of this PEP, used to tell incoming from outgoing decisions
+     * @param incomingVerificationAuthority the address of the PDP against which access decisions for incoming
+     *                                      traffic are verified, or {@code null} to accept them unverified
+     * @param outgoingVerificationAuthority the address of the PDP against which access decisions for outgoing
+     *                                      traffic are verified, or {@code null} to accept them unverified
+     * @param idleFlowTimeout               the time after its last data frame until a flow is no longer renewed
+     * @param authenticationClient          the authentication client used to sign and verify messages
+     * @param messageEgress                 the queue of outbound access control messages
+     */
+    public AuthorizationManager(InetAddress authorizationAuthority,
+                                InetAddress authorizationScope,
+                                InetAddress incomingVerificationAuthority,
+                                InetAddress outgoingVerificationAuthority,
+                                Duration idleFlowTimeout,
+                                AuthenticationClient authenticationClient,
+                                BlockingQueue<AccessControlMessage<?>> messageEgress) {
+        if (idleFlowTimeout.isNegative() || idleFlowTimeout.isZero()) {
+            throw new IllegalArgumentException("The idle flow timeout must be positive.");
+        }
+        this.idleFlowTimeout = idleFlowTimeout;
         this.authorizationAuthority = Objects.requireNonNull(authorizationAuthority);
         this.authorizationScope = Objects.requireNonNull(authorizationScope);
         this.incomingVerificationAuthority = incomingVerificationAuthority;
@@ -206,7 +238,7 @@ public class AuthorizationManager {
      */
     void renewRequestedFlows(Instant now) {
         Instant deadline = now.plus(RENEWAL_MARGIN);
-        Instant oldestFrame = now.minus(IDLE_FLOW_TIMEOUT);
+        Instant oldestFrame = now.minus(this.idleFlowTimeout);
         this.requestedFlows.values().removeIf(flow -> flow.lastFrame.isBefore(oldestFrame));
         this.requestedFlows.forEach((pattern, flow) -> {
             boolean isDue = !deadline.isBefore(flow.validUntil)
