@@ -145,6 +145,8 @@ class Testbed:
         self.stop_components()
         self.log_tag = tag
         crypto = "--authentication localhost --crypto %s" % CRYPTO[self.crypto]
+        # The logs of the previous start must not be collected for this one
+        self.pi(HUCK, ": > pasp.log; : > aasp.log; : > pdp.log; : > pdp-verifier.log; true")
         if not forward:
             self.aliases(True)
             self.set_policies(policies, tag)
@@ -219,6 +221,9 @@ class Testbed:
         self.pi(PASSIVE, "sudo pkill -x iperf3; setsid nohup %s iperf3 --server --interval 1 > iperf-server.log 2>&1 < /dev/null & true" % RT)
         time.sleep(1)
         bits = pps * length * 8
+        # iperf3 appends to an existing log file, which would leave two documents in it, so the file of an earlier run
+        # of the same label is removed first
+        self.pi(ACTIVE, "mkdir -p iperf; sudo rm -f iperf/%s.json" % label)
         self.pi(ACTIVE, "mkdir -p iperf; %s iperf3 -c %s -u -l %d -b %d -t %d -i 1 --pacing-timer 100 --get-server-output --json"
                         " --logfile iperf/%s.json > /dev/null 2>&1; true" % (RT, NET + PASSIVE, length, bits, seconds, label), seconds + 90)
         local = self.out / "iperf" / (label + ".json")

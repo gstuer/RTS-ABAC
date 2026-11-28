@@ -14,7 +14,7 @@ Usage: python3 exp_c.py <output directory> [--dry] [--variants static,dynamic,fo
 import json
 import sys
 
-from testbed import Testbed, static_policies, dynamic_policies, attributes, percentile
+from testbed import Testbed, static_policies, dynamic_policies, attributes, percentile, ACTIVE
 
 THRESHOLD = 0.001
 BASE_RATES = (600, 1200, 1800, 2400, 3000, 4000, 4800)
@@ -23,12 +23,15 @@ CAP = 40000
 
 def step(tb, variant, rate, seconds, tag):
     label = "c_%s_%d_%s" % (variant, rate, tag)
+    # A probe that outlived its run, e.g. waiting for lost replies, must not block the port of the next one
+    tb.pi(ACTIVE, "sudo pkill -f '[A]ctiveEntity'; true")
     probe = tb.rtt_background(label + "_rtt", int(5000 * seconds / 60), 0.01)
     lost, packets = tb.iperf(label, rate, seconds)
     try:
         probe.wait(timeout=120)
     except Exception:
         probe.kill()
+        tb.pi(ACTIVE, "sudo pkill -f '[A]ctiveEntity'; true")
     rtt = tb.fetch_rtt(label + "_rtt")
     values = rtt["roundTripTimes"] if rtt else []
     ok = packets is not None and packets >= 0.98 * rate * seconds and lost <= THRESHOLD * packets
