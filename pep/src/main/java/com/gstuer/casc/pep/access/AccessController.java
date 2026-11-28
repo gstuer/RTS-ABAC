@@ -122,15 +122,15 @@ public class AccessController {
                 return;
             }
 
-            // Step 3: Verify access control decision (access control decision lookup)
-            Optional<Packet> optionalPacket = this.authorizationManager.authorizeIncoming(message);
-            if (optionalPacket.isEmpty()) {
-                System.out.println("[AC] Unauthorized incoming packet: " + message.getPayload().getHeader());
-                return;
-            }
-
-            // Step 4: Queue encapsulated packet for secure egress
-            this.packetEgress.offer(optionalPacket.get());
+            // Step 3: Verify access control decision, which holds the data frame of a flow awaiting its session
+            // initialization, and queue the encapsulated packet for secure egress once it is authorized
+            this.authorizationManager.authorizeIncoming(message, optionalPacket -> {
+                if (optionalPacket.isEmpty()) {
+                    System.out.println("[AC] Unauthorized incoming packet: " + message.getPayload().getHeader());
+                    return;
+                }
+                this.packetEgress.offer(optionalPacket.get());
+            });
         } else if (accessControlMessage instanceof KeyExchangeMessage message) {
             // Forward message to authentication manager for processing
             this.authenticationClient.processMessage(message);

@@ -51,6 +51,8 @@ public class AuthorizationManager {
     private static final int MAX_PARKED_FLOWS = 64;
     private static final int MAX_PARKED_FRAMES = 8192;
     private static final long RENEWAL_CHECK_PERIOD_MILLISECONDS = 50;
+    // Exceeds the time a session initialization takes to reach a next hop and be verified there.
+    private static final Duration INCOMING_HOLD_TIMEOUT = Duration.ofSeconds(1);
 
     // Shorter than the time a PDP renews its access decisions before they expire, and allows for one repeated request.
     private final TemporalAmount RENEWAL_MARGIN = Duration.ofMillis(200);
@@ -79,6 +81,9 @@ public class AuthorizationManager {
     private final ConcurrentMap<AccessRequestPattern, List<AccessDecision>> limitedSessions;
     private final Set<AccessRequestPattern> renewedVerdicts;
     private final AtomicInteger parkedFrameCount;
+    private final ConcurrentMap<AccessRequestPattern, HeldFlow> heldIncomingFlows;
+    private final AtomicInteger heldIncomingFrameCount;
+    private final Object incomingReleaseLock = new Object();
     private final ExecutorService parkedFlowExecutor;
     private final ScheduledExecutorService renewalExecutor;
     private final ConcurrentMap<AccessRequestPattern, DecisionCache> outgoingDecisions;
@@ -152,6 +157,8 @@ public class AuthorizationManager {
         this.limitedSessions = new ConcurrentHashMap<>();
         this.renewedVerdicts = ConcurrentHashMap.newKeySet();
         this.parkedFrameCount = new AtomicInteger();
+        this.heldIncomingFlows = new ConcurrentHashMap<>();
+        this.heldIncomingFrameCount = new AtomicInteger();
         this.outgoingDecisions = new ConcurrentHashMap<>();
         this.incomingDecisions = new ConcurrentHashMap<>();
 
@@ -221,6 +228,7 @@ public class AuthorizationManager {
             Instant now = Instant.now();
             this.renewRequestedFlows(now);
             this.renewVerdicts(now);
+            this.dropStaleIncomingFrames(now);
             this.removeExpiredState();
         } catch (RuntimeException exception) {
             System.err.printf("[AC] Renewal of the access decisions failed: %s\n", exception);
@@ -302,6 +310,120 @@ public class AuthorizationManager {
     }
 
     /**
+     * Authorizes an incoming data frame and hands it to the deliverer once its flow is authorized. A data frame of a
+     * flow without access decisions is held until the session initialization of that flow is processed, together with
+     * the subsequent data frames of the flow, whose order is retained: the PDP sends the session initialization to the
+     * requesting PEP and to the next hops at the same time, so that the first data frame of a flow may arrive at a next
+     * hop before its session initialization, in particular if the next hop verifies the session initialization. A held
+     * data frame is dropped if no session initialization arrives in time. The number of held flows and data frames is
+     * bounded, so that the data frames of unauthorized flows can neither exhaust the memory of a PEP nor be held
+     * beyond the bound.
+     *
+     * @param message   the payload exchange message carrying the incoming data frame
+     * @param deliverer receives the data frame to be delivered, or an empty optional if it has to be dropped. It is
+     *                  called by the calling thread unless the data frame is held.
+     */
+    public void authorizeIncoming(PayloadExchangeMessage message, Consumer<Optional<Packet>> deliverer) {
+        if (!message.hasPayload()) {
+            deliverer.accept(Optional.empty());
+            return;
+        }
+        AccessRequestPattern pattern = PatternFactory.derivePatternFrom(message.getPayload());
+
+        // A data frame must not overtake the held data frames of its flow
+        if (this.heldIncomingFlows.isEmpty() || !this.heldIncomingFlows.containsKey(pattern)) {
+            Optional<DecisionResolution> resolution = this.getResolution(Direction.INCOMING, pattern, Instant.now());
+            if (resolution.isPresent()) {
+                deliverer.accept(this.constructDelivery(message, resolution));
+                return;
+            }
+        }
+        this.holdIncomingFrame(pattern, new HeldFrame(message, deliverer));
+
+        // The session initialization may have been processed while the data frame was being held
+        if (this.getResolution(Direction.INCOMING, pattern, Instant.now()).isPresent()) {
+            this.releaseIncomingFrames(pattern);
+        }
+    }
+
+    private void holdIncomingFrame(AccessRequestPattern pattern, HeldFrame frame) {
+        if (this.heldIncomingFrameCount.get() >= MAX_PARKED_FRAMES) {
+            frame.deliverer().accept(Optional.empty());
+            return;
+        }
+        AtomicBoolean isHeld = new AtomicBoolean();
+        this.heldIncomingFlows.compute(pattern, (key, flow) -> {
+            if (Objects.isNull(flow)) {
+                if (this.heldIncomingFlows.size() >= MAX_PARKED_FLOWS) {
+                    return null;
+                }
+                flow = new HeldFlow(Instant.now(), new ArrayDeque<>());
+            }
+            flow.frames().add(frame);
+            this.heldIncomingFrameCount.incrementAndGet();
+            isHeld.set(true);
+            return flow;
+        });
+        if (!isHeld.get()) {
+            frame.deliverer().accept(Optional.empty());
+        }
+    }
+
+    /**
+     * Releases the held data frames of a flow after its session initialization was processed, in the order of their
+     * arrival, whether or not its access decisions became effective: a released data frame resolves the decisions
+     * available afterwards and is dropped if none grants it.
+     *
+     * @param pattern the access request pattern of the flow
+     */
+    private void releaseIncomingFrames(AccessRequestPattern pattern) {
+        // Serialized, so that two releases of the same flow cannot reorder its data frames
+        synchronized (this.incomingReleaseLock) {
+            HeldFlow flow = this.heldIncomingFlows.remove(pattern);
+            if (Objects.isNull(flow)) {
+                return;
+            }
+            Optional<DecisionResolution> resolution = this.getResolution(Direction.INCOMING, pattern, Instant.now());
+            for (HeldFrame frame : flow.frames()) {
+                this.heldIncomingFrameCount.decrementAndGet();
+                try {
+                    frame.deliverer().accept(this.constructDelivery(frame.message(), resolution));
+                } catch (RuntimeException exception) {
+                    System.err.printf("[AC] Release of a held data frame failed: %s\n", exception);
+                }
+            }
+        }
+    }
+
+    /**
+     * Drops the held data frames of the flows whose session initialization did not arrive in time.
+     *
+     * @param now the current point in time
+     */
+    private void dropStaleIncomingFrames(Instant now) {
+        Instant oldest = now.minus(INCOMING_HOLD_TIMEOUT);
+        for (AccessRequestPattern pattern : List.copyOf(this.heldIncomingFlows.keySet())) {
+            HeldFlow flow = this.heldIncomingFlows.get(pattern);
+            if (Objects.nonNull(flow) && flow.since().isBefore(oldest) && this.heldIncomingFlows.remove(pattern, flow)) {
+                for (HeldFrame frame : flow.frames()) {
+                    this.heldIncomingFrameCount.decrementAndGet();
+                    frame.deliverer().accept(Optional.empty());
+                }
+            }
+        }
+    }
+
+    private Optional<Packet> constructDelivery(PayloadExchangeMessage message,
+                                               Optional<DecisionResolution> resolution) {
+        // An incoming data frame is accepted only if the resolved decision grants it and permits this PEP to receive it
+        if (resolution.filter(DecisionResolution::isGranting)
+                .filter(granting -> granting.isNextHop(this.authorizationScope)).isPresent()) {
+            return Optional.of(message.getPayload());
+        }
+        return Optional.empty();
+    }
+
+    /**
      * Authorizes an incoming data frame by resolving the access decisions that a session initialization delivered for
      * its flow. An incoming data frame is accepted only if the resolved decision grants it and permits this PEP to
      * receive it.
@@ -349,6 +471,7 @@ public class AuthorizationManager {
         // of the policies that match another flow more specifically.
         this.releaseRequest(message.getRequestPattern(), decisions.get(0));
         this.retainRenewedFlow(message.getRequestPattern());
+        this.releaseIncomingFrames(message.getRequestPattern());
 
         System.out.printf("[AC] Session initialization of %d decisions processed: %d incoming, %d outgoing"
                 + " flows cached.\n", decisions.size(), this.incomingDecisions.size(), this.outgoingDecisions.size());
@@ -817,6 +940,24 @@ public class AuthorizationManager {
      * @param forwarder receives the payload exchange messages to be sent once the data frame is enforced
      */
     private record ParkedFrame(Packet packet, Consumer<List<PayloadExchangeMessage>> forwarder) {
+    }
+
+    /**
+     * Represents an incoming data frame that awaits the session initialization of its flow.
+     *
+     * @param message   the payload exchange message carrying the data frame
+     * @param deliverer receives the data frame to be delivered, or an empty optional if it has to be dropped
+     */
+    private record HeldFrame(PayloadExchangeMessage message, Consumer<Optional<Packet>> deliverer) {
+    }
+
+    /**
+     * Represents the held incoming data frames of a flow and the point in time the first of them was held.
+     *
+     * @param since  the point in time the first data frame of the flow was held
+     * @param frames the held data frames, in the order of their arrival
+     */
+    private record HeldFlow(Instant since, Queue<HeldFrame> frames) {
     }
 
     /**

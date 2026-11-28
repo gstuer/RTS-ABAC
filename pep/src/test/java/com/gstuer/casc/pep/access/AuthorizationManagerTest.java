@@ -630,6 +630,112 @@ public class AuthorizationManagerTest {
     }
 
     //
+    // Incoming data frames that arrive before the session initialization of their flow
+    //
+
+    /**
+     * The PDP sends the session initialization to the requesting PEP and to the next hops at the same time, so that
+     * the first data frame of a flow may arrive at a next hop before its session initialization. The next hop holds the
+     * data frame and delivers it once the session initialization is processed.
+     */
+    @Test
+    public void testIncomingFrameIsHeldUntilItsSessionInitialization() throws Exception {
+        AuthorizationManager manager = this.createManager(null, null);
+        BlockingQueue<Optional<Packet>> delivered = new LinkedBlockingQueue<>();
+
+        manager.authorizeIncoming(this.payloadExchange(), delivered::add);
+        assertTrue(delivered.isEmpty(), "The data frame of a flow without decisions is held, not dropped.");
+
+        manager.processMessage(this.sessionInitialization(grant(pattern(), this.scope, 60)));
+        Optional<Packet> packet = delivered.poll(TIMEOUT_SECONDS, TimeUnit.SECONDS);
+        assertTrue(Objects.nonNull(packet) && packet.isPresent(), "The held data frame is delivered.");
+        manager.close();
+    }
+
+    /**
+     * A next hop that verifies the session initialization installs the decisions only after the verifying PDP
+     * confirmed them, i.e. one round trip after the requesting PEP forwarded the first data frame. The data frame is
+     * held during the verification rather than dropped.
+     */
+    @Test
+    public void testIncomingFrameIsHeldWhileTheNextHopVerifies() throws Exception {
+        AuthorizationManager manager = this.createManager(this.verificationAuthority, null);
+        BlockingQueue<Optional<Packet>> delivered = new LinkedBlockingQueue<>();
+        AccessDecision decision = grant(pattern(), this.scope, 60);
+        AccessDecisionMessage message = this.sessionInitialization(decision);
+
+        Thread worker = startThread(() -> manager.processMessage(message));
+        assertInstanceOf(AccessVerificationRequestMessage.class, this.pollEgress());
+        manager.authorizeIncoming(this.payloadExchange(), delivered::add);
+        assertTrue(delivered.isEmpty(), "The data frame awaits the verification of its session initialization.");
+
+        manager.processMessage(this.verification(decision));
+        join(worker);
+        Optional<Packet> packet = delivered.poll(TIMEOUT_SECONDS, TimeUnit.SECONDS);
+        assertTrue(Objects.nonNull(packet) && packet.isPresent(), "The held data frame is delivered after the verification.");
+        manager.close();
+    }
+
+    /**
+     * A held data frame is dropped if no session initialization of its flow arrives in time, so that the data frames
+     * of an unauthorized flow are not held for good.
+     */
+    @Test
+    public void testHeldIncomingFrameIsDroppedWithoutASessionInitialization() throws Exception {
+        AuthorizationManager manager = this.createManager(null, null);
+        BlockingQueue<Optional<Packet>> delivered = new LinkedBlockingQueue<>();
+
+        manager.authorizeIncoming(this.payloadExchange(), delivered::add);
+
+        Optional<Packet> packet = delivered.poll(TIMEOUT_SECONDS, TimeUnit.SECONDS);
+        assertTrue(Objects.nonNull(packet) && packet.isEmpty(), "The held data frame is dropped after the timeout.");
+        manager.close();
+    }
+
+    /**
+     * The held data frames of a flow are delivered in the order of their arrival, and a data frame arriving while
+     * others are held does not overtake them.
+     */
+    @Test
+    public void testHeldIncomingFramesKeepTheirOrder() throws Exception {
+        AuthorizationManager manager = this.createManager(null, null);
+        BlockingQueue<Integer> order = new LinkedBlockingQueue<>();
+
+        for (int index = 0; index < 3; index++) {
+            int position = index;
+            manager.authorizeIncoming(this.payloadExchange(), packet -> order.add(packet.isPresent() ? position : -1));
+        }
+        manager.processMessage(this.sessionInitialization(grant(pattern(), this.scope, 60)));
+
+        List<Integer> received = new ArrayList<>();
+        for (int index = 0; index < 3; index++) {
+            received.add(order.poll(TIMEOUT_SECONDS, TimeUnit.SECONDS));
+        }
+        assertEquals(List.of(0, 1, 2), received);
+        manager.close();
+    }
+
+    /**
+     * The number of held flows is bounded, so that the data frames of unauthorized flows cannot exhaust the memory of
+     * a PEP. A data frame of a flow beyond the bound is dropped at once.
+     */
+    @Test
+    public void testNumberOfHeldIncomingFlowsIsBounded() throws Exception {
+        AuthorizationManager manager = this.createManager(null, null);
+        BlockingQueue<Optional<Packet>> dropped = new LinkedBlockingQueue<>();
+
+        for (int flow = 0; flow < 64; flow++) {
+            manager.authorizeIncoming(this.payloadExchange(specificPacket(20000 + flow)), packet -> {
+            });
+        }
+        manager.authorizeIncoming(this.payloadExchange(specificPacket(30000)), dropped::add);
+
+        Optional<Packet> packet = dropped.poll(100, TimeUnit.MILLISECONDS);
+        assertTrue(Objects.nonNull(packet) && packet.isEmpty(), "A flow beyond the bound is dropped at once.");
+        manager.close();
+    }
+
+    //
     // Outgoing session initializations and the data frame that triggers them
     //
 
