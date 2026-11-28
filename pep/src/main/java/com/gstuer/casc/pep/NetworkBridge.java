@@ -25,6 +25,7 @@ import java.util.function.Consumer;
 public class NetworkBridge {
     private static final int UDP_PORT_INCOMING = 10000;
     private static final int UDP_PORT_OUTGOING = 10001;
+    private static final int UDP_PORT_OUTGOING_PAYLOAD = 10002;
 
     private final PcapNetworkInterface networkInterfaceInsecure;
     private final PcapNetworkInterface networkInterfaceSecure;
@@ -36,11 +37,13 @@ public class NetworkBridge {
     private final BlockingQueue<Packet> egressQueueInsecure;
     private final BlockingQueue<Packet> egressQueueSecure;
     private final BlockingQueue<AccessControlMessage<?>> egressQueueMessage;
+    private final BlockingQueue<AccessControlMessage<?>> egressQueuePayload;
     private final PacketPredicate bypassPredicate;
 
     private PacketEgressHandler egressHandlerInsecure;
     private PacketEgressHandler egressHandlerSecure;
     private AccessControlMessageEgressHandler egressHandlerMessage;
+    private AccessControlMessageEgressHandler egressHandlerPayload;
     private PacketIngressHandler ingressHandlerInsecure;
     private PacketIngressHandler ingressHandlerSecure;
     private AccessControlMessageIngressHandler ingressHandlerMessage;
@@ -84,6 +87,7 @@ public class NetworkBridge {
         this.egressQueueInsecure = new LinkedBlockingQueue<>();
         this.egressQueueSecure = new LinkedBlockingQueue<>();
         this.egressQueueMessage = new LinkedBlockingQueue<>();
+        this.egressQueuePayload = AccessController.constructPayloadEgress();
 
         // Compose predicates for traffic bypass to single predicate
         PacketPredicate composedPredicate = PacketPredicate.getStaticPredicate(false);
@@ -105,6 +109,7 @@ public class NetworkBridge {
         this.egressQueueInsecure.clear();
         this.egressQueueSecure.clear();
         this.egressQueueMessage.clear();
+        this.egressQueuePayload.clear();
 
         // Initialize access controller
         List<PcapAddress> insecureAddresses = this.networkInterfaceInsecure.getAddresses();
@@ -112,7 +117,7 @@ public class NetworkBridge {
             throw new IllegalStateException("Insecure network interface has no IP address.");
         }
         InetAddress authorizationScope = insecureAddresses.get(0).getAddress();
-        this.accessController = new AccessController(this.egressQueueMessage, this.egressQueueSecure,
+        this.accessController = new AccessController(this.egressQueueMessage, this.egressQueuePayload, this.egressQueueSecure,
                 this.authorizationAuthority, authorizationScope, this.incomingVerificationAuthority,
                 this.outgoingVerificationAuthority, this.authenticationAuthority, authenticator);
 
@@ -126,7 +131,10 @@ public class NetworkBridge {
         // Construct ingress and egress handlers
         try {
             // Egress handler
+            // The payload exchange messages have a queue and a thread of their own, so that a backlog of data frames
+            // does not delay the access requests that keep the access decisions of those data frames current.
             this.egressHandlerMessage = new AccessControlMessageEgressHandler(UDP_PORT_OUTGOING, UDP_PORT_INCOMING, this.egressQueueMessage);
+            this.egressHandlerPayload = new AccessControlMessageEgressHandler(UDP_PORT_OUTGOING_PAYLOAD, UDP_PORT_INCOMING, this.egressQueuePayload);
             this.egressHandlerInsecure = new PacketEgressHandler(this.networkInterfaceInsecure, this.egressQueueInsecure);
             this.egressHandlerSecure = new PacketEgressHandler(this.networkInterfaceSecure, this.egressQueueSecure);
 
@@ -139,8 +147,9 @@ public class NetworkBridge {
         }
 
         // Start handler threads
-        this.threadPool = Executors.newFixedThreadPool(6);
+        this.threadPool = Executors.newFixedThreadPool(7);
         this.threadPool.submit(this.egressHandlerMessage::open);
+        this.threadPool.submit(this.egressHandlerPayload::open);
         this.threadPool.submit(this.egressHandlerInsecure::open);
         this.threadPool.submit(this.egressHandlerSecure::open);
         this.threadPool.submit(this.ingressHandlerMessage::open);
@@ -149,12 +158,14 @@ public class NetworkBridge {
     }
 
     public void close() {
+        this.accessController.close();
         this.ingressHandlerInsecure.close();
         this.ingressHandlerSecure.close();
         this.ingressHandlerMessage.close();
         this.egressHandlerInsecure.close();
         this.egressHandlerSecure.close();
         this.egressHandlerMessage.close();
+        this.egressHandlerPayload.close();
         this.threadPool.shutdownNow();
     }
 }

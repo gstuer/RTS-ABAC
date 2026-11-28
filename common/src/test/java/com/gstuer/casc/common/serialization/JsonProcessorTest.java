@@ -209,7 +209,7 @@ public class JsonProcessorTest {
         AccessDecision nonApplicable = new AccessDecision(pattern, AccessDecision.Action.NOTAPPLICABLE, Set.of(),
                 validUntil);
         DigitalSignature signature = new DigitalSignature(new byte[]{1, 2, 3, 4}, "test");
-        AccessDecisionMessage message = new AccessDecisionMessage(firstNextHop, signature,
+        AccessDecisionMessage message = new AccessDecisionMessage(firstNextHop, signature, pattern,
                 List.of(grant, nonApplicable));
 
         // Execution
@@ -227,6 +227,24 @@ public class JsonProcessorTest {
                 "The signing data has to be reproducible from the deserialized message.");
     }
 
+    /**
+     * The signature of a session initialization covers the access request it answers, as a PEP releases the data frames
+     * of a flow on its basis.
+     */
+    @Test
+    public void testSigningDataOfSessionInitializationCoversTheRequestPattern() throws Exception {
+        AccessRequestPattern pattern = new UdpPattern(10000, 10001, null);
+        AccessRequestPattern otherPattern = new UdpPattern(10000, 10002, null);
+        InetAddress address = InetAddress.getByName("127.0.0.1");
+        AccessDecision decision = new AccessDecision(pattern, AccessDecision.Action.GRANT, address, Instant.now());
+
+        byte[] signingData = new AccessDecisionMessage(address, null, pattern, List.of(decision)).getSigningData();
+        byte[] otherSigningData = new AccessDecisionMessage(address, null, otherPattern, List.of(decision))
+                .getSigningData();
+
+        assertFalse(java.util.Arrays.equals(signingData, otherSigningData));
+    }
+
     @Test
     public void testSerializationAndDeserializationOfAccessDecisionMessage() throws SerializationException, UnknownHostException {
         // Test data
@@ -240,7 +258,7 @@ public class JsonProcessorTest {
 
         //// Construct message
         DigitalSignature signature = new DigitalSignature(new byte[]{1, 2, 3, 4}, "test");
-        AccessDecisionMessage message = new AccessDecisionMessage(address, signature, accessDecision);
+        AccessDecisionMessage message = new AccessDecisionMessage(address, signature, pattern, List.of(accessDecision));
 
         // Execution
         byte[] serial = jsonProcessor.serialize(message);
@@ -249,6 +267,7 @@ public class JsonProcessorTest {
         // Assertion
         assertNotNull(deserialized);
         assertEquals(message, deserialized);
+        assertEquals(pattern, deserialized.getRequestPattern());
     }
 
     @Test

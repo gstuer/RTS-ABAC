@@ -19,6 +19,8 @@ import java.util.Set;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -61,7 +63,7 @@ public class AttributeResolutionTest {
     public void testPublishedAttributeIsServedWithItsPeriodOfValidity() throws Exception {
         PolicyAttribute<?> attribute = LongAttribute.createFromData(this.identifier, Duration.ofSeconds(5),
                 () -> "1");
-        this.publisher.publish(attribute);
+        this.publisher.publish(attribute, Duration.ofSeconds(1));
         this.egress.clear();
 
         AttributeExchangeMessage response = this.requestAttributes(this.identifier);
@@ -99,7 +101,8 @@ public class AttributeResolutionTest {
         authenticator.initializeKeyPair();
         AttributePublisher hmacPublisher = new AttributePublisher(
                 new AuthenticationClient(this.aasp, authenticator, this.egress), this.egress);
-        hmacPublisher.publish(LongAttribute.createFromData(this.identifier, Duration.ofSeconds(5), () -> "1"));
+        hmacPublisher.publish(LongAttribute.createFromData(this.identifier, Duration.ofSeconds(5), () -> "1"),
+                Duration.ofSeconds(1));
         this.egress.clear();
 
         hmacPublisher.processVerifiedMessage(this.request(this.identifier));
@@ -111,6 +114,84 @@ public class AttributeResolutionTest {
         AccessControlMessage<?> emptyResponse = this.egress.poll(TIMEOUT_SECONDS, TimeUnit.SECONDS);
         assertInstanceOf(AttributeExchangeMessage.class, emptyResponse);
         assertTrue(emptyResponse.hasSignature(), "A response without an attribute is signed as well.");
+    }
+
+    /**
+     * An AASP refreshes a value more frequently than it vouches for it, so that a PDP fetching a value before the one
+     * it holds expires receives a value that outlives it. Without that, a PDP could not renew its access decisions
+     * before they expire.
+     */
+    @Test
+    public void testRefreshedValueOutlivesThePreviousValue() throws Exception {
+        AtomicLong source = new AtomicLong(0);
+        this.publisher.publish(LongAttribute.createFromData(this.identifier, Duration.ofSeconds(5),
+                () -> Long.toString(source.get())), Duration.ofMillis(50));
+        PolicyAttribute<?> previousValue = this.getServedAttributeEventually(0L);
+
+        source.set(1);
+        PolicyAttribute<?> refreshedValue = this.getServedAttributeEventually(1L);
+
+        assertTrue(previousValue.isValid(), "The previous value is still vouched for after the refresh.");
+        assertTrue(refreshedValue.getValidUntil().isAfter(previousValue.getValidUntil()),
+                "The refreshed value has to outlive the previous one.");
+    }
+
+    /**
+     * A response carries the value it was signed for until it is transmitted, as a refresh in between would otherwise
+     * invalidate the signature of the response.
+     */
+    @Test
+    public void testResponseIsNotChangedByARefresh() throws Exception {
+        AtomicLong source = new AtomicLong(0);
+        this.publisher.publish(LongAttribute.createFromData(this.identifier, Duration.ofSeconds(5),
+                () -> Long.toString(source.get())), Duration.ofMillis(10));
+        source.set(1);
+        this.getServedAttributeEventually(1L);
+        this.egress.clear();
+        this.publisher.processVerifiedMessage(this.request(this.identifier));
+        AccessControlMessage<?> response = this.egress.poll(TIMEOUT_SECONDS, TimeUnit.SECONDS);
+        byte[] signedData = response.getSigningData();
+
+        source.set(2);
+        Thread.sleep(100);
+
+        assertArrayEquals(signedData, response.getSigningData());
+    }
+
+    /**
+     * A value that cannot be refreshed, e.g. because its source cannot be read, is served until its period of validity
+     * elapses and not afterwards, as an AASP vouches for it for that period only. The refresh recovers on its own.
+     */
+    @Test
+    public void testValueIsNotServedBeyondItsPeriodOfValidityIfTheRefreshFails() throws Exception {
+        AtomicBoolean isSourceReadable = new AtomicBoolean(true);
+        this.publisher.publish(LongAttribute.createFromData(this.identifier, Duration.ofMillis(200), () -> {
+            if (!isSourceReadable.get()) {
+                throw new IllegalArgumentException("Source cannot be read.");
+            }
+            return "1";
+        }), Duration.ofMillis(50));
+        this.egress.clear();
+        isSourceReadable.set(false);
+        Thread.sleep(300);
+
+        assertTrue(this.requestAttributes(this.identifier).getPayload().isEmpty());
+
+        isSourceReadable.set(true);
+        Thread.sleep(100);
+        assertEquals(1, this.requestAttributes(this.identifier).getPayload().size());
+    }
+
+    private PolicyAttribute<?> getServedAttributeEventually(long value) throws Exception {
+        for (int attempt = 0; attempt < 100; attempt++) {
+            this.egress.clear();
+            PolicyAttribute<?> attribute = this.requestAttributes(this.identifier).getPayload().iterator().next();
+            if (attribute.getValue().equals(value)) {
+                return attribute;
+            }
+            Thread.sleep(10);
+        }
+        throw new AssertionError("The value " + value + " was not served.");
     }
 
     /**

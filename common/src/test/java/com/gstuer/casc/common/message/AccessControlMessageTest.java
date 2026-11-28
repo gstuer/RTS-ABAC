@@ -73,7 +73,7 @@ public class AccessControlMessageTest {
 
         return List.of(
                 new AccessRequestMessage(destination, signature, pattern),
-                new AccessDecisionMessage(destination, signature, List.of(decision)),
+                new AccessDecisionMessage(destination, signature, pattern, List.of(decision)),
                 new AccessVerificationRequestMessage(destination, signature, List.of(decision)),
                 new AccessVerificationMessage(destination, signature,
                         List.of(new AccessDecisionVerdict(decision, true, Instant.now().plusSeconds(60)))),

@@ -59,6 +59,11 @@ public class LongAttribute extends PolicyAttribute<Long> {
     }
 
     @Override
+    public LongAttribute constructSnapshot() {
+        return new LongAttribute(this.getIdentifier(), this.getValidFrom(), this.getValidityDuration(), this.getValue());
+    }
+
+    @Override
     public byte[] getValueAsBytes() {
         return Longs.toByteArray(this.getValue());
     }

@@ -69,8 +69,8 @@ public class AttributeController {
     }
 
     /**
-     * Publishes the configured attributes, so that each of them is refreshed from its source once per period of
-     * validity and is served to the requesting PDPs.
+     * Publishes the configured attributes, so that each of them is refreshed from its source at its refresh period
+     * and is served to the requesting PDPs.
      *
      * @param provider      the address at which the PDPs reach this AASP
      * @param configuration the configuration of the attributes to be published
@@ -88,9 +88,10 @@ public class AttributeController {
                     .orElseThrow(() -> new IllegalArgumentException("Attribute \"" + definition.name()
                             + "\" states an unknown type: " + definition.type()));
 
-            this.attributePublisher.publish(attribute);
-            System.out.printf("[AASP] Publishing attribute \"%s\" of type %s, valid for %s, initial value: %s\n",
-                    definition.name(), definition.type(), definition.validity(), attribute.getValue());
+            this.attributePublisher.publish(attribute, definition.refresh());
+            System.out.printf("[AASP] Publishing attribute \"%s\" of type %s, valid for %s, refreshed every %s,"
+                            + " initial value: %s\n", definition.name(), definition.type(), definition.validity(),
+                    definition.refresh(), attribute.getValue());
         }
     }
 }

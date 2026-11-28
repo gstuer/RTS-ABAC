@@ -123,6 +123,18 @@ public class AccessDecision implements Signable, Comparable<AccessDecision> {
     }
 
     /**
+     * Constructs a copy of this access decision that is valid until the given point in time at the latest, e.g. until
+     * the verdict of the PDP that vouches for this decision expires.
+     *
+     * @param latestValidUntil the point in time until the copy is valid at the latest
+     * @return the access decision of the limited period of validity.
+     */
+    public AccessDecision constructLimitedTo(Instant latestValidUntil) {
+        return new AccessDecision(this.pattern, this.action, this.nextHops,
+                this.validUntil.isAfter(latestValidUntil) ? latestValidUntil : this.validUntil);
+    }
+
+    /**
      * Gets the {@link Authorization authorization} stated by this access decision, i.e. everything it states apart
      * from its period of validity. Two access decisions of an equal authorization are indistinguishable for an
      * enforcing PEP, which is why a renewed decision supersedes its predecessor in the decision cache and why the

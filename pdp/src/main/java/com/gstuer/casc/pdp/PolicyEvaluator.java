@@ -12,12 +12,15 @@ import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
 public class PolicyEvaluator implements Runnable {
-    private final static long REFRESH_THRESHOLD = 350;
-    private final static long SLEEP_OFFSET = 300;
+    // Exceeds the time a PEP renews an access decision before its expiry by more than the clock offset between them,
+    // so that the PEP receives the successor rather than the expiring decision.
+    private final static long REFRESH_THRESHOLD = 450;
+    private final static long SLEEP_OFFSET = 400;
+    private final static long EVALUATION_PAUSE = 10;
 
     private final AccessPolicy policy;
     private final AttributeSubscriber attributeSubscriber;
-    private AccessDecision decision;
+    private volatile AccessDecision decision;
     private Thread thread;
 
     public PolicyEvaluator(AccessPolicy policy, AttributeSubscriber attributeSubscriber) {
@@ -34,7 +37,17 @@ public class PolicyEvaluator implements Runnable {
         return this.policy;
     }
 
+    /**
+     * Gets the current access decision of the policy of this evaluator. A decision that has just expired is derived
+     * anew rather than returned, as an access request must not find a policy without a decision: it would be answered
+     * as if no policy matched.
+     *
+     * @return the current access decision.
+     */
     public AccessDecision getDecision() {
+        if (!this.decision.isValid()) {
+            this.evaluate();
+        }
         return this.decision;
     }
 
@@ -64,12 +77,13 @@ public class PolicyEvaluator implements Runnable {
     public void run() {
         while (this.thread != null) {
             long timeLeft = Instant.now().until(decision.getValidUntil(), TimeUnit.MILLISECONDS.toChronoUnit());
-            if (timeLeft < REFRESH_THRESHOLD) {
-                this.evaluate();
-                continue;
-            }
-
             try {
+                if (timeLeft < REFRESH_THRESHOLD) {
+                    // An evaluation does not extend the decision as long as no newer attribute value is available
+                    this.evaluate();
+                    Thread.sleep(EVALUATION_PAUSE);
+                    continue;
+                }
                 Thread.sleep(timeLeft - SLEEP_OFFSET);
             } catch (InterruptedException exception) {
                 // The thread was stopped by an external signal.

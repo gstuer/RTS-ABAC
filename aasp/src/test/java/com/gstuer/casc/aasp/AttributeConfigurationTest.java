@@ -19,6 +19,7 @@ import java.net.InetAddress;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -37,12 +38,14 @@ public class AttributeConfigurationTest {
                   "name": "intruded",
                   "type": "LongAttribute",
                   "validity": "PT5S",
+                  "refresh": "PT1S",
                   "source": {"type": "file", "path": "%s"}
                 },
                 {
                   "name": "operationalState",
                   "type": "StringAttribute",
                   "validity": "PT30S",
+                  "refresh": "PT10S",
                   "source": {"type": "constant", "value": "normal"}
                 }
               ]
@@ -50,9 +53,9 @@ public class AttributeConfigurationTest {
             """;
 
     /**
-     * The configuration states the name, the type, the period of validity, and the source of every attribute an AASP
-     * publishes. The period of validity is also the polling rate of the attribute, as an AASP vouches for a value
-     * for that period only.
+     * The configuration states the name, the type, the period of validity, the refresh period, and the source of every
+     * attribute an AASP publishes. The two periods are independent, as a value is refreshed more frequently than an
+     * AASP vouches for it.
      */
     @Test
     public void testConfigurationOfSeveralAttributesIsRead(@TempDir Path directory) throws IOException {
@@ -65,6 +68,7 @@ public class AttributeConfigurationTest {
         assertEquals("intruded", intruded.name());
         assertEquals(LongAttribute.TYPE_IDENTIFIER, intruded.type());
         assertEquals(Duration.ofSeconds(5), intruded.validity());
+        assertEquals(Duration.ofSeconds(1), intruded.refresh());
         assertEquals(FileAttributeSource.TYPE_IDENTIFIER, intruded.source().get("type").getAsString());
         AttributeDefinition state = configuration.attributes().get(1);
         assertEquals(Duration.ofSeconds(30), state.validity());
@@ -86,6 +90,42 @@ public class AttributeConfigurationTest {
         IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
                 () -> AttributeConfiguration.readFrom(path));
         assertTrue(exception.getMessage().contains("intruded"), "The attribute at fault has to be named.");
+    }
+
+    /**
+     * A refresh period of more than half the period of validity is rejected, as a served value could then expire
+     * before a PDP is able to renew the access decisions derived from it. A missing refresh period is rejected as well.
+     */
+    @Test
+    public void testRefreshPeriodBeyondHalfTheValidityIsRejected(@TempDir Path directory) throws IOException {
+        for (String refresh : List.of("\"refresh\": \"PT3S\",", "\"refresh\": \"PT0S\",", "")) {
+            Path path = directory.resolve("attributes.json");
+            Files.writeString(path, """
+                    {"attributes": [{"name": "intruded", "type": "LongAttribute", "validity": "PT5S", %s
+                     "source": {"type": "constant", "value": "0"}}]}
+                    """.formatted(refresh));
+
+            IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
+                    () -> AttributeConfiguration.readFrom(path));
+            assertTrue(exception.getMessage().contains("refresh"), "The refresh period has to be named.");
+        }
+    }
+
+    /**
+     * A period of validity below one second is rejected, as a PDP and a PEP could not renew an access decision ahead of
+     * its expiry.
+     */
+    @Test
+    public void testPeriodOfValidityBelowOneSecondIsRejected(@TempDir Path directory) throws IOException {
+        Path path = directory.resolve("attributes.json");
+        Files.writeString(path, """
+                {"attributes": [{"name": "intruded", "type": "LongAttribute", "validity": "PT0.5S", "refresh": "PT0.1S",
+                 "source": {"type": "constant", "value": "0"}}]}
+                """);
+
+        IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
+                () -> AttributeConfiguration.readFrom(path));
+        assertTrue(exception.getMessage().contains("validity"));
     }
 
     /**

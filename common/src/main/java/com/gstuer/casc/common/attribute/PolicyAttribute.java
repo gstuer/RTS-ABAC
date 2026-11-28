@@ -64,6 +64,15 @@ public abstract class PolicyAttribute<T> implements Signable, Serializable {
 
     public abstract byte[] getValueAsBytes();
 
+    /**
+     * Constructs an immutable copy of the current value of this attribute without its value supplier. A published
+     * attribute changes with every refresh, whereas a response of an AASP has to carry the value it was signed for
+     * until it is transmitted.
+     *
+     * @return the copy of this attribute.
+     */
+    public abstract PolicyAttribute<T> constructSnapshot();
+
     public void setValueSupplier(Supplier<T> valueSupplier) {
         this.valueSupplier = valueSupplier;
     }

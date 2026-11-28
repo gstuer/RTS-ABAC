@@ -53,6 +53,11 @@ public class StringAttribute extends PolicyAttribute<String> {
     }
 
     @Override
+    public StringAttribute constructSnapshot() {
+        return new StringAttribute(this.getIdentifier(), this.getValidFrom(), this.getValidityDuration(), this.getValue());
+    }
+
+    @Override
     public byte[] getValueAsBytes() {
         return this.getValue().getBytes();
     }

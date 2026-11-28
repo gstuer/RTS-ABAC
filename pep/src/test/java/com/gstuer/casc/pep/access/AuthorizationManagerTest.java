@@ -36,6 +36,8 @@ import java.net.UnknownHostException;
 import java.security.InvalidKeyException;
 import java.security.SignatureException;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -43,8 +45,13 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -52,6 +59,7 @@ import java.util.stream.Stream;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 public class AuthorizationManagerTest {
@@ -205,7 +213,7 @@ public class AuthorizationManagerTest {
 
         // A data frame of the flow awaits the session initialization, so that the outgoing decision is enforced
         AtomicReference<List<PayloadExchangeMessage>> result = new AtomicReference<>();
-        Thread frame = startThread(() -> result.set(manager.authorizeOutgoing(packet())));
+        Thread frame = startThread(() -> result.set(authorizeOutgoing(manager, packet())));
         assertInstanceOf(AccessRequestMessage.class, this.pollEgress());
 
         // The two verifying PDPs are requested one after another, in no particular order
@@ -245,7 +253,7 @@ public class AuthorizationManagerTest {
 
         // A data frame of the flow awaits the session initialization, so that the outgoing decisions are enforced
         AtomicReference<List<PayloadExchangeMessage>> result = new AtomicReference<>();
-        Thread frame = startThread(() -> result.set(manager.authorizeOutgoing(packet())));
+        Thread frame = startThread(() -> result.set(authorizeOutgoing(manager, packet())));
         assertInstanceOf(AccessRequestMessage.class, this.pollEgress());
 
         // The PDP of the incoming direction confirms the denial, the one of the outgoing direction rejects it
@@ -283,29 +291,175 @@ public class AuthorizationManagerTest {
     }
 
     /**
-     * The renewed access decision of a policy reuses the verdict of its predecessor, as the two state an equal
-     * authorization and differ in their period of validity only. A renewal therefore costs no verification round
-     * trip in addition to the access request, for as long as the verdict of the authorization holds.
+     * A retained verdict avoids a further verification of a renewed access decision only if it covers the period of
+     * validity of the renewal, as a PEP enforces a decision no longer than its verdict is valid.
      */
     @Test
-    public void testRenewedDecisionReusesTheVerdictOfItsPredecessor() throws Exception {
+    public void testRenewedDecisionWithinItsVerdictReusesTheVerdict() throws Exception {
+        AuthorizationManager manager = this.createManager(this.verificationAuthority, null);
+        AccessDecision decision = grant(pattern(), this.scope, 30);
+        AccessDecisionMessage message = this.sessionInitialization(decision);
+        Thread worker = startThread(() -> manager.processMessage(message));
+        assertInstanceOf(AccessVerificationRequestMessage.class, this.pollEgress());
+        manager.processMessage(this.verification(this.verificationAuthority, new AccessDecisionVerdict(decision, true,
+                Instant.now().plusSeconds(60))));
+        join(worker);
+        this.egress.clear();
+
+        // The renewal states the same authorization for a longer period of validity that the verdict still covers
+        AccessDecision renewedDecision = grant(pattern(), this.scope, 45);
+        assertEquals(decision.getAuthorization(), renewedDecision.getAuthorization());
+        manager.processMessage(this.sessionInitialization(renewedDecision));
+
+        assertTrue(this.egress.isEmpty(), "A renewed decision within its verdict must not be verified again.");
+        assertTrue(manager.authorizeIncoming(this.payloadExchange()).isPresent());
+    }
+
+    /**
+     * A renewed access decision that outlives the retained verdict is verified anew rather than limited to the verdict.
+     * A next hop would otherwise lose the decision with the verdict and receive the next one only with the next renewal
+     * of the requesting PEP, which interrupts a flow although both PDPs agree on it.
+     */
+    @Test
+    public void testRenewedDecisionBeyondItsVerdictIsVerifiedAnew() throws Exception {
         AuthorizationManager manager = this.createManager(this.verificationAuthority, null);
         AccessDecision decision = grant(pattern(), this.scope, 60);
+        AccessDecisionMessage message = this.sessionInitialization(decision);
+        Thread worker = startThread(() -> manager.processMessage(message));
+        assertInstanceOf(AccessVerificationRequestMessage.class, this.pollEgress());
+        manager.processMessage(this.verification(this.verificationAuthority, new AccessDecisionVerdict(decision, true,
+                decision.getValidUntil())));
+        join(worker);
+        this.egress.clear();
+
+        AccessDecision renewedDecision = grant(pattern(), this.scope, 120);
+        AccessDecisionMessage renewal = this.sessionInitialization(renewedDecision);
+        Thread renewalWorker = startThread(() -> manager.processMessage(renewal));
+
+        assertInstanceOf(AccessVerificationRequestMessage.class, this.pollEgress(),
+                "A renewal outliving the verdict has to be verified anew.");
+        manager.processMessage(this.verification(renewedDecision));
+        join(renewalWorker);
+    }
+
+    /**
+     * A verifying PDP vouches for an access decision for the period of validity of its verdict only. A decision is
+     * therefore enforced until then at the latest, whatever validity the issuing PDP states, as a compromised PDP
+     * could otherwise have a decision confirmed once and state a validity of its choice.
+     */
+    @Test
+    public void testConfirmedDecisionIsEnforcedUntilItsVerdictExpires() throws Exception {
+        AuthorizationManager manager = this.createManager(this.verificationAuthority, null);
+        AccessDecision decision = grant(pattern(), this.scope, 3600);
+        Instant verdictExpiry = Instant.now().plusMillis(300);
         AccessDecisionMessage message = this.sessionInitialization(decision);
 
         Thread worker = startThread(() -> manager.processMessage(message));
         assertInstanceOf(AccessVerificationRequestMessage.class, this.pollEgress());
-        manager.processMessage(this.verification(decision));
+        manager.processMessage(this.verification(this.verificationAuthority,
+                new AccessDecisionVerdict(decision, true, verdictExpiry)));
+        join(worker);
+        assertTrue(manager.authorizeIncoming(this.payloadExchange()).isPresent());
+
+        Thread.sleep(400);
+        assertFalse(manager.authorizeIncoming(this.payloadExchange()).isPresent(),
+                "A decision must not outlive the verdict of the verifying PDP.");
+    }
+
+    /**
+     * An access decision received repeatedly, e.g. for several flows that a policy governs, is verified once, also if
+     * the verdict expires before the decision, so that a renewal costs one verification per decision rather than one
+     * per flow.
+     */
+    @Test
+    public void testIdenticalDecisionIsVerifiedOnce() throws Exception {
+        AuthorizationManager manager = this.createManager(this.verificationAuthority, null);
+        AccessDecision decision = grant(pattern(), this.scope, 120);
+        AccessDecisionMessage message = this.sessionInitialization(decision);
+        Thread worker = startThread(() -> manager.processMessage(message));
+        assertInstanceOf(AccessVerificationRequestMessage.class, this.pollEgress());
+        manager.processMessage(this.verification(this.verificationAuthority, new AccessDecisionVerdict(decision, true,
+                Instant.now().plusSeconds(60))));
         join(worker);
         this.egress.clear();
 
-        // The renewal states the same authorization for a longer period of validity
-        AccessDecision renewedDecision = grant(pattern(), this.scope, 120);
-        assertEquals(decision.getAuthorization(), renewedDecision.getAuthorization());
-        manager.processMessage(this.sessionInitialization(renewedDecision));
+        manager.processMessage(message);
 
-        assertTrue(this.egress.isEmpty(), "A renewed decision must not be verified again.");
+        assertTrue(this.egress.isEmpty(), "A decision that was just verified must not be verified again.");
+    }
+
+    /**
+     * A verdict that limits an access decision is renewed ahead of its expiry without a further session initialization.
+     * A next hop receives session initializations only when the requesting PEP renews a decision, so that it would
+     * otherwise lose the decision with the verdict although both PDPs agree on it.
+     */
+    @Test
+    public void testLimitingVerdictIsRenewedWithoutASessionInitialization() throws Exception {
+        AuthorizationManager manager = this.createManager(this.verificationAuthority, null);
+        AccessDecision decision = grant(pattern(), this.scope, 60);
+        AccessDecisionMessage message = this.sessionInitialization(decision);
+        Thread worker = startThread(() -> manager.processMessage(message));
+        assertInstanceOf(AccessVerificationRequestMessage.class, this.pollEgress());
+        Instant verdictExpiry = Instant.now().plusMillis(600);
+        manager.processMessage(this.verification(this.verificationAuthority, new AccessDecisionVerdict(decision, true,
+                verdictExpiry)));
+        join(worker);
+
+        assertInstanceOf(AccessVerificationRequestMessage.class, this.pollEgress(),
+                "The limiting verdict has to be requested anew.");
+        assertTrue(Instant.now().isBefore(verdictExpiry), "The verdict has to be renewed before it expires.");
+        manager.processMessage(this.verification(this.verificationAuthority, new AccessDecisionVerdict(decision, true,
+                Instant.now().plusSeconds(30))));
+
+        Thread.sleep(Math.max(0, Instant.now().until(verdictExpiry, java.time.temporal.ChronoUnit.MILLIS)) + 100);
+        assertTrue(manager.authorizeIncoming(this.payloadExchange()).isPresent(),
+                "The decision has to outlive the previous verdict.");
+    }
+
+    /**
+     * A positive verdict that is about to expire is requested again for an access decision that outlives it, as the
+     * decision would otherwise be limited to the expiring verdict and the flow would lose its decision.
+     */
+    @Test
+    public void testExpiringVerdictIsRequestedAgain() throws Exception {
+        AuthorizationManager manager = this.createManager(this.verificationAuthority, null);
+        AccessDecision decision = grant(pattern(), this.scope, 60);
+        AccessDecisionMessage message = this.sessionInitialization(decision);
+        Thread worker = startThread(() -> manager.processMessage(message));
+        assertInstanceOf(AccessVerificationRequestMessage.class, this.pollEgress());
+        manager.processMessage(this.verification(this.verificationAuthority, new AccessDecisionVerdict(decision, true,
+                Instant.now().plusMillis(100))));
+        join(worker);
+        this.egress.clear();
+
+        Thread renewalWorker = startThread(() -> manager.processMessage(message));
+
+        assertInstanceOf(AccessVerificationRequestMessage.class, this.pollEgress(),
+                "An expiring verdict has to be requested again.");
+        manager.processMessage(this.verification(decision));
+        join(renewalWorker);
         assertTrue(manager.authorizeIncoming(this.payloadExchange()).isPresent());
+    }
+
+    /**
+     * A negative verdict is retained until it expires, also shortly before, so that the outcome of the verification is
+     * not disclosed by a repeated verification request.
+     */
+    @Test
+    public void testExpiringNegativeVerdictIsNotRequestedAgain() throws Exception {
+        AuthorizationManager manager = this.createManager(this.verificationAuthority, null);
+        AccessDecision decision = grant(pattern(), this.scope, 60);
+        AccessDecisionMessage message = this.sessionInitialization(decision);
+        Thread worker = startThread(() -> manager.processMessage(message));
+        assertInstanceOf(AccessVerificationRequestMessage.class, this.pollEgress());
+        manager.processMessage(this.verification(this.verificationAuthority, new AccessDecisionVerdict(decision, false,
+                Instant.now().plusMillis(150))));
+        join(worker);
+        this.egress.clear();
+
+        manager.processMessage(message);
+
+        assertTrue(this.egress.isEmpty(), "A negative verdict must not be requested again before it expires.");
     }
 
     /**
@@ -373,7 +527,7 @@ public class AuthorizationManagerTest {
 
         // The data frame finds no decision, triggers an access request, and is held
         AtomicReference<List<PayloadExchangeMessage>> result = new AtomicReference<>();
-        Thread frame = startThread(() -> result.set(manager.authorizeOutgoing(packet())));
+        Thread frame = startThread(() -> result.set(authorizeOutgoing(manager, packet())));
         assertInstanceOf(AccessRequestMessage.class, this.pollEgress());
 
         // The session initialization is held until the verifying PDP confirmed it
@@ -401,7 +555,7 @@ public class AuthorizationManagerTest {
         AccessDecisionMessage message = this.sessionInitialization(decision);
 
         AtomicReference<List<PayloadExchangeMessage>> result = new AtomicReference<>();
-        Thread frame = startThread(() -> result.set(manager.authorizeOutgoing(packet())));
+        Thread frame = startThread(() -> result.set(authorizeOutgoing(manager, packet())));
         assertInstanceOf(AccessRequestMessage.class, this.pollEgress());
 
         Thread worker = startThread(() -> manager.processMessage(message));
@@ -413,7 +567,7 @@ public class AuthorizationManagerTest {
         this.egress.clear();
 
         // The next data frame of the flow is dropped without any further message being sent
-        assertTrue(manager.authorizeOutgoing(packet()).isEmpty());
+        assertTrue(authorizeOutgoing(manager, packet()).isEmpty());
         assertTrue(this.egress.isEmpty(), "A rejected access decision must not be requested again.");
     }
 
@@ -447,7 +601,7 @@ public class AuthorizationManagerTest {
 
         // The data frame finds no decision, triggers an access request, and is held
         AtomicReference<List<PayloadExchangeMessage>> result = new AtomicReference<>();
-        Thread frame = startThread(() -> result.set(manager.authorizeOutgoing(packet())));
+        Thread frame = startThread(() -> result.set(authorizeOutgoing(manager, packet())));
         assertInstanceOf(AccessRequestMessage.class, this.pollEgress());
 
         // Both decisions are verified in one request, which the frame has to await
@@ -530,7 +684,7 @@ public class AuthorizationManagerTest {
                 "A frame without an applicable policy is dropped.");
         this.egress.clear();
 
-        assertTrue(manager.authorizeOutgoing(packet()).isEmpty());
+        assertTrue(authorizeOutgoing(manager, packet()).isEmpty());
         assertTrue(this.egress.isEmpty(), "A matching decision must not trigger a repeated access request.");
     }
 
@@ -544,42 +698,389 @@ public class AuthorizationManagerTest {
         assertTrue(this.establishOutgoingFlow(manager, deny(pattern(), 60)).isEmpty());
         this.egress.clear();
 
-        assertTrue(manager.authorizeOutgoing(packet()).isEmpty());
+        assertTrue(authorizeOutgoing(manager, packet()).isEmpty());
         assertTrue(this.egress.isEmpty(), "A retained denial must not trigger a repeated access request.");
     }
 
+    //
+    // Renewal of the access decisions of a flow ahead of their expiry
+    //
+
     /**
-     * A PEP renews the access decisions of a flow before the first of the decisions it enforces for that flow
-     * expires, as that is the point in time at which a composite decision expires. A longer-lived decision of the
-     * same flow must not suppress the renewal: it would otherwise take over silently once the shorter-lived decision
-     * expired, e.g. a general grant taking over from a denial that excludes a subset of the granted flow, and the
-     * PEP would never ask the PDP again.
+     * A PEP renews the access decisions of a flow before they expire, and independently of the data frames of the
+     * flow: a sparse flow would otherwise miss that period, so that the first data frame of a GOOSE burst would await
+     * a session initialization.
      */
     @Test
-    public void testOutgoingFrameRenewsTheDecisionsBeforeTheEarliestOfThemExpires() throws Exception {
+    public void testFlowIsRenewedWithoutADataFrame() throws Exception {
         AuthorizationManager manager = this.createManager(null, null);
-        // The two decisions permit different recipients, so that both of them are enforced and the resolution is
-        // their composite decision. The shorter-lived one is valid, but expires within the validity offset.
-        AccessDecision expiring = new AccessDecision(pattern(), AccessDecision.Action.GRANT,
-                Set.of(this.secondNextHop), Instant.now().plusMillis(99));
-        AccessDecision longLived = grant(pattern(), this.nextHop, 60);
-        AccessDecisionMessage message = this.sessionInitialization(expiring, longLived);
-        AccessDecisionMessage renewal = this.sessionInitialization(grant(pattern(), this.nextHop, 60));
-        this.egress.clear();
-        manager.processMessage(message);
+        AccessDecision decision = new AccessDecision(pattern(), AccessDecision.Action.GRANT, this.nextHop,
+                Instant.now().plusMillis(800));
+        assertEquals(1, this.establishOutgoingFlow(manager, decision).size());
 
-        // The data frame triggers a renewal although the longer-lived decision still grants it
-        AtomicReference<List<PayloadExchangeMessage>> result = new AtomicReference<>();
-        Thread frame = startThread(() -> result.set(manager.authorizeOutgoing(packet())));
         assertInstanceOf(AccessRequestMessage.class, this.pollEgress(),
-                "A composite decision that expires within the validity offset has to be renewed.");
+                "The flow has to be renewed without any further data frame.");
+        assertTrue(Instant.now().isBefore(decision.getValidUntil()), "The flow has to be renewed before the expiry.");
+    }
 
-        manager.processMessage(renewal);
+    /**
+     * A data frame is not held while the access decision of its flow is renewed, as the decision is still valid. A
+     * renewal therefore does not lie on the critical path of a data frame.
+     */
+    @Test
+    public void testFrameIsForwardedWhileItsDecisionIsRenewed() throws Exception {
+        AuthorizationManager manager = this.createManager(null, null);
+        AccessDecision decision = new AccessDecision(pattern(), AccessDecision.Action.GRANT, this.nextHop,
+                Instant.now().plusMillis(800));
+        assertEquals(1, this.establishOutgoingFlow(manager, decision).size());
+
+        // The renewal is pending and remains unanswered, while the decision is about to expire
+        assertInstanceOf(AccessRequestMessage.class, this.pollEgress());
+
+        AtomicReference<Thread> forwardingThread = new AtomicReference<>();
+        manager.authorizeOutgoing(packet(), messages -> forwardingThread.set(Thread.currentThread()));
+        assertEquals(Thread.currentThread(), forwardingThread.get(), "The data frame must not be held.");
+    }
+
+    /**
+     * A renewal that was answered is not repeated before the renewed decision is about to expire, so that a flow
+     * costs one access request per renewal rather than one per data frame or per check of the renewal.
+     */
+    @Test
+    public void testAnsweredRenewalIsNotRepeated() throws Exception {
+        AuthorizationManager manager = this.createManager(null, null);
+        AccessDecision decision = new AccessDecision(pattern(), AccessDecision.Action.GRANT, this.nextHop,
+                Instant.now().plusSeconds(60));
+        assertEquals(1, this.establishOutgoingFlow(manager, decision).size());
+        this.egress.clear();
+
+        Instant renewalTime = decision.getValidUntil().minusMillis(100);
+        manager.renewRequestedFlows(renewalTime);
+        assertInstanceOf(AccessRequestMessage.class, this.egress.poll());
+        manager.processMessage(this.sessionInitialization(grant(pattern(), this.nextHop, 120)));
+
+        manager.renewRequestedFlows(renewalTime.plusSeconds(1));
+        assertTrue(this.egress.isEmpty(), "A renewed decision must not be renewed again.");
+    }
+
+    /**
+     * A renewal that was not answered is repeated at a bounded rate, as a PEP must neither give up on a lost message
+     * nor flood a PDP at each check of the renewal.
+     */
+    @Test
+    public void testUnansweredRenewalIsRepeatedAtABoundedRate() throws Exception {
+        AuthorizationManager manager = this.createManager(null, null);
+        AccessDecision decision = new AccessDecision(pattern(), AccessDecision.Action.GRANT, this.nextHop,
+                Instant.now().plusSeconds(60));
+        assertEquals(1, this.establishOutgoingFlow(manager, decision).size());
+        this.egress.clear();
+
+        Instant renewalTime = decision.getValidUntil().minusMillis(150);
+        manager.renewRequestedFlows(renewalTime);
+        assertInstanceOf(AccessRequestMessage.class, this.egress.poll());
+        manager.renewRequestedFlows(renewalTime.plusMillis(50));
+        assertTrue(this.egress.isEmpty(), "A pending renewal must not be repeated at each check.");
+        manager.renewRequestedFlows(renewalTime.plusMillis(100));
+        assertInstanceOf(AccessRequestMessage.class, this.egress.poll(), "A lost renewal has to be repeated.");
+    }
+
+    /**
+     * A flow that remains silent is no longer renewed, so that the access requests of a PEP are bounded by the flows
+     * it actually enforces. Its next data frame performs an access request like the first one.
+     */
+    @Test
+    public void testIdleFlowIsNotRenewed() throws Exception {
+        AuthorizationManager manager = this.createManager(null, null);
+        AccessDecision decision = grant(pattern(), this.nextHop, 3600);
+        assertEquals(1, this.establishOutgoingFlow(manager, decision).size());
+        this.egress.clear();
+
+        manager.renewRequestedFlows(decision.getValidUntil());
+
+        assertTrue(this.egress.isEmpty(), "An idle flow must not be renewed.");
+    }
+
+    /**
+     * A renewal does not disclose the outcome of a verification: if the renewed access decision was rejected, the
+     * flow is not renewed again before the negative verdict expires.
+     */
+    @Test
+    public void testRejectedRenewalIsNotRepeated() throws Exception {
+        AuthorizationManager manager = this.createManager(null, this.verificationAuthority);
+        AccessDecision decision = grant(pattern(), this.nextHop, 60);
+        AccessDecisionMessage message = this.sessionInitialization(decision);
+        AtomicReference<List<PayloadExchangeMessage>> result = new AtomicReference<>();
+        Thread frame = startThread(() -> result.set(authorizeOutgoing(manager, packet())));
+        assertInstanceOf(AccessRequestMessage.class, this.pollEgress());
+        Thread worker = startThread(() -> manager.processMessage(message));
+        assertInstanceOf(AccessVerificationRequestMessage.class, this.pollEgress());
+        manager.processMessage(this.verification(decision));
+        join(worker);
         join(frame);
-        assertFalse(result.get().isEmpty(), "The held frame is forwarded once the renewal arrived.");
-        assertTrue(result.get().stream().map(PayloadExchangeMessage::getDestination)
-                        .anyMatch(this.nextHop::equals),
-                "The renewed decision permits the recipient it names.");
+        this.egress.clear();
+
+        // The renewal states another authorization, which the verifying PDP rejects
+        AccessDecision renewedDecision = grant(pattern(), this.secondNextHop, 120);
+        AccessDecisionMessage renewal = this.sessionInitialization(renewedDecision);
+        Thread renewalWorker = startThread(() -> manager.processMessage(renewal));
+        assertInstanceOf(AccessVerificationRequestMessage.class, this.pollEgress());
+        manager.processMessage(this.verification(this.verificationAuthority, reject(renewedDecision)));
+        join(renewalWorker);
+        this.egress.clear();
+
+        manager.renewRequestedFlows(decision.getValidUntil().minusMillis(100));
+        assertTrue(this.egress.isEmpty(), "A rejected access decision must not be requested again.");
+    }
+
+    //
+    // Data frames awaiting the session initialization of their flow
+    //
+
+    /**
+     * A flow that awaits its session initialization does not delay the other flows of a PEP. The data frames of a PEP
+     * are received by a single thread, which would otherwise stall all flows for the duration of an access request.
+     */
+    @Test
+    public void testParkedFlowDoesNotHoldOtherFlows() throws Exception {
+        AuthorizationManager manager = this.createManager(null, null);
+        assertEquals(1, this.establishOutgoingFlow(manager, grant(pattern(), this.nextHop, 60)).size());
+        this.egress.clear();
+
+        // The first data frame of another flow is parked on the calling thread, whose access request stays unanswered
+        AtomicReference<List<PayloadExchangeMessage>> parkedResult = new AtomicReference<>();
+        manager.authorizeOutgoing(specificPacket(), parkedResult::set);
+        assertInstanceOf(AccessRequestMessage.class, this.pollEgress());
+        assertNull(parkedResult.get(), "The data frame has to await the session initialization.");
+
+        // The established flow is enforced on the calling thread in the meantime
+        AtomicReference<Thread> forwardingThread = new AtomicReference<>();
+        manager.authorizeOutgoing(packet(), messages -> forwardingThread.set(Thread.currentThread()));
+        assertEquals(Thread.currentThread(), forwardingThread.get(), "The established flow must not be held.");
+    }
+
+    /**
+     * The data frames of a flow await its session initialization together: they cause one access request, and they
+     * are released in the order of their arrival, also if another data frame arrives during the release.
+     */
+    @Test
+    public void testFramesOfAParkedFlowAreReleasedInOrderAfterOneRequest() throws Exception {
+        AuthorizationManager manager = this.createManager(null, null);
+        List<Integer> released = Collections.synchronizedList(new ArrayList<>());
+        CountDownLatch allReleased = new CountDownLatch(3);
+        for (int index = 0; index < 3; index++) {
+            int frameIndex = index;
+            manager.authorizeOutgoing(packet(), messages -> {
+                released.add(frameIndex);
+                allReleased.countDown();
+            });
+        }
+        assertInstanceOf(AccessRequestMessage.class, this.pollEgress());
+        assertTrue(this.egress.isEmpty(), "A parked flow has to cause one access request.");
+
+        manager.processMessage(this.sessionInitialization(grant(pattern(), this.nextHop, 60)));
+
+        assertTrue(allReleased.await(TIMEOUT_SECONDS, TimeUnit.SECONDS));
+        assertEquals(List.of(0, 1, 2), released);
+    }
+
+    /**
+     * A data frame arriving while the parked data frames of its flow are released does not overtake them, although
+     * the access decision of the flow is available by then. The order of the data frames of a flow is thereby retained
+     * across the access request.
+     */
+    @Test
+    public void testFrameArrivingDuringTheReleaseDoesNotOvertakeParkedFrames() throws Exception {
+        AuthorizationManager manager = this.createManager(null, null);
+        List<Integer> released = Collections.synchronizedList(new ArrayList<>());
+        CountDownLatch isReleasing = new CountDownLatch(1);
+        CountDownLatch mayContinue = new CountDownLatch(1);
+        CountDownLatch allReleased = new CountDownLatch(2);
+        manager.authorizeOutgoing(packet(), messages -> {
+            isReleasing.countDown();
+            try {
+                assertTrue(mayContinue.await(TIMEOUT_SECONDS, TimeUnit.SECONDS));
+            } catch (InterruptedException exception) {
+                throw new AssertionError(exception);
+            }
+            released.add(0);
+            allReleased.countDown();
+        });
+        assertInstanceOf(AccessRequestMessage.class, this.pollEgress());
+        manager.processMessage(this.sessionInitialization(grant(pattern(), this.nextHop, 60)));
+        assertTrue(isReleasing.await(TIMEOUT_SECONDS, TimeUnit.SECONDS));
+
+        manager.authorizeOutgoing(packet(), messages -> {
+            released.add(1);
+            allReleased.countDown();
+        });
+        mayContinue.countDown();
+
+        assertTrue(allReleased.await(TIMEOUT_SECONDS, TimeUnit.SECONDS));
+        assertEquals(List.of(0, 1), released);
+    }
+
+    /**
+     * A session initialization releases the frames of the flow whose access request it answers only. A decision of a
+     * general flow pattern matches other flows as well, but it does not state the decisions of their policies: a parked
+     * frame released by it would be enforced using a policy set that excludes a denial of its own flow.
+     */
+    @Test
+    public void testSessionInitializationOfAnotherFlowDoesNotReleaseAParkedFlow() throws Exception {
+        AuthorizationManager manager = this.createManager(null, null);
+        CompletableFuture<List<PayloadExchangeMessage>> result = new CompletableFuture<>();
+        manager.authorizeOutgoing(specificPacket(), result::complete);
+        assertInstanceOf(AccessRequestMessage.class, this.pollEgress());
+
+        manager.processMessage(this.sessionInitialization(pattern(), grant(pattern(), this.nextHop, 60)));
+        Thread.sleep(100);
+        assertFalse(result.isDone(), "The parked flow has to await its own session initialization.");
+
+        manager.processMessage(this.sessionInitialization(specificPattern(), deny(specificPattern(), 60),
+                grant(pattern(), this.nextHop, 60)));
+        assertTrue(result.get(TIMEOUT_SECONDS, TimeUnit.SECONDS).isEmpty(), "The denial of the flow has to be enforced.");
+    }
+
+    /**
+     * A parked data frame that cannot be released does not affect the subsequent data frames of its flow, which would
+     * otherwise remain parked for good.
+     */
+    @Test
+    public void testFailingForwarderDoesNotBlockTheFlow() throws Exception {
+        AuthorizationManager manager = this.createManager(null, null);
+        CompletableFuture<List<PayloadExchangeMessage>> result = new CompletableFuture<>();
+        manager.authorizeOutgoing(packet(), messages -> {
+            throw new IllegalStateException("Forwarding failed.");
+        });
+        manager.authorizeOutgoing(packet(), result::complete);
+        assertInstanceOf(AccessRequestMessage.class, this.pollEgress());
+
+        manager.processMessage(this.sessionInitialization(grant(pattern(), this.nextHop, 60)));
+
+        assertEquals(1, result.get(TIMEOUT_SECONDS, TimeUnit.SECONDS).size());
+    }
+
+    /**
+     * A failure does not end the renewal, as it is a periodic task that an exception would cancel silently.
+     */
+    @Test
+    public void testRenewalSurvivesAFailure() throws Exception {
+        NoOperationAuthenticator authenticator = new NoOperationAuthenticator();
+        AtomicInteger signedMessages = new AtomicInteger();
+        AuthenticationClient failingClient = new AuthenticationClient(this.authorizationAuthority, authenticator,
+                this.egress) {
+            @Override
+            public Optional<AccessControlMessage<?>> signMessage(AccessControlMessage<?> message) {
+                if (signedMessages.incrementAndGet() == 1) {
+                    throw new IllegalStateException("Signing failed.");
+                }
+                return super.signMessage(message);
+            }
+        };
+        NoOperationAuthenticator remote = remoteAuthenticator();
+        failingClient.processMessage(new KeyExchangeMessage(this.authorizationAuthority, this.scope, null,
+                new EncodedKey(NoOperationAuthenticator.ALGORITHM_IDENTIFIER,
+                        remote.getVerificationKey().getEncoded())).sign(remote));
+        this.egress.clear();
+        AuthorizationManager manager = new AuthorizationManager(this.authorizationAuthority, this.scope, failingClient,
+                this.egress);
+        AccessDecision decision = new AccessDecision(pattern(), AccessDecision.Action.GRANT, this.nextHop,
+                Instant.now().plusMillis(600));
+        assertEquals(1, this.establishOutgoingFlow(manager, decision).size());
+
+        assertInstanceOf(AccessRequestMessage.class, this.pollEgress(), "The renewal has to continue after a failure.");
+        assertTrue(signedMessages.get() >= 2);
+        manager.close();
+    }
+
+    /**
+     * A PEP reaching the bound of retained flows removes the least recently used flow rather than all of them, so that
+     * the flows it actually enforces keep their renewal and no frame of them awaits an access request.
+     */
+    @Test
+    public void testBoundOfRetainedFlowsRemovesTheLeastRecentFlow() throws Exception {
+        AuthorizationManager manager = this.createManager(null, null);
+        assertEquals(1, this.establishOutgoingFlow(manager, grant(pattern(), this.nextHop, 60)).size());
+        for (int port = 0; port < 1024; port++) {
+            Packet flowPacket = specificPacket(port + 2000);
+            AccessRequestPattern flowPattern = PatternFactory.derivePatternFrom(flowPacket);
+            if (port == 1023) {
+                // The established flow is used before the bound is exceeded, so that the oldest flow is another one
+                authorizeOutgoing(manager, packet());
+                this.egress.clear();
+            }
+            CompletableFuture<List<PayloadExchangeMessage>> result = new CompletableFuture<>();
+            manager.authorizeOutgoing(flowPacket, result::complete);
+            assertInstanceOf(AccessRequestMessage.class, this.pollEgress());
+            manager.processMessage(this.sessionInitialization(flowPattern, grant(flowPattern, this.nextHop, 60)));
+            result.get(TIMEOUT_SECONDS, TimeUnit.SECONDS);
+        }
+        this.egress.clear();
+
+        AtomicReference<Thread> forwardingThread = new AtomicReference<>();
+        manager.authorizeOutgoing(packet(), messages -> forwardingThread.set(Thread.currentThread()));
+
+        assertEquals(Thread.currentThread(), forwardingThread.get(), "The used flow has to remain established.");
+        manager.close();
+    }
+
+    /**
+     * The parked data frames of a flow are dropped if no session initialization arrives, so that a PEP fails closed
+     * if the PDP is unreachable, and no flow remains parked.
+     */
+    @Test
+    public void testParkedFramesAreDroppedWithoutASessionInitialization() throws Exception {
+        AuthorizationManager manager = this.createManager(null, null);
+        CompletableFuture<List<PayloadExchangeMessage>> result = new CompletableFuture<>();
+        manager.authorizeOutgoing(packet(), result::complete);
+
+        assertTrue(result.get(TIMEOUT_SECONDS, TimeUnit.SECONDS).isEmpty());
+
+        // The next data frame parks the flow anew rather than joining the released one
+        CompletableFuture<List<PayloadExchangeMessage>> nextResult = new CompletableFuture<>();
+        manager.authorizeOutgoing(packet(), nextResult::complete);
+        this.egress.clear();
+        assertInstanceOf(AccessRequestMessage.class, this.pollEgress());
+        manager.processMessage(this.sessionInitialization(grant(pattern(), this.nextHop, 60)));
+        assertEquals(1, nextResult.get(TIMEOUT_SECONDS, TimeUnit.SECONDS).size());
+    }
+
+    /**
+     * The number of parked flows is bounded, so that a PEP receiving a new flow per data frame neither floods a PDP
+     * with access requests nor exhausts its threads. A data frame exceeding the bound is dropped.
+     */
+    @Test
+    public void testNumberOfParkedFlowsIsBounded() throws Exception {
+        AuthorizationManager manager = this.createManager(null, null);
+        int droppedFrames = 0;
+        for (int port = 0; port < 100; port++) {
+            AtomicReference<List<PayloadExchangeMessage>> result = new AtomicReference<>();
+            manager.authorizeOutgoing(specificPacket(port), result::set);
+            droppedFrames += Objects.nonNull(result.get()) ? 1 : 0;
+        }
+
+        assertEquals(36, droppedFrames, "The flows exceeding the bound of 64 parked flows have to be dropped.");
+        manager.close();
+    }
+
+    /**
+     * The number of parked data frames is bounded, so that a flow whose access request stays unanswered cannot exhaust
+     * the memory of a PEP. A data frame exceeding the bound is dropped.
+     */
+    @Test
+    public void testNumberOfParkedFramesIsBounded() throws Exception {
+        AuthorizationManager manager = this.createManager(null, null);
+        Packet packet = packet();
+        AtomicInteger droppedFrames = new AtomicInteger();
+        Thread currentThread = Thread.currentThread();
+        for (int index = 0; index < 8200; index++) {
+            manager.authorizeOutgoing(packet, messages -> {
+                if (Thread.currentThread() == currentThread) {
+                    droppedFrames.incrementAndGet();
+                }
+            });
+        }
+        assertTrue(droppedFrames.get() > 0, "The data frames exceeding the bound have to be dropped.");
+        manager.close();
     }
 
     /**
@@ -598,10 +1099,10 @@ public class AuthorizationManagerTest {
 
         // A data frame of the UDP flow triggers the access request of its own flow, which is denied
         AtomicReference<List<PayloadExchangeMessage>> result = new AtomicReference<>();
-        Thread frame = startThread(() -> result.set(manager.authorizeOutgoing(specificPacket())));
+        Thread frame = startThread(() -> result.set(authorizeOutgoing(manager, specificPacket())));
         assertInstanceOf(AccessRequestMessage.class, this.pollEgress(),
                 "The first data frame of a flow has to trigger an access request for that flow.");
-        manager.processMessage(this.sessionInitialization(deny(specificPattern(), 60),
+        manager.processMessage(this.sessionInitialization(specificPattern(), deny(specificPattern(), 60),
                 grant(pattern(), this.nextHop, 60)));
         join(frame);
 
@@ -639,6 +1140,10 @@ public class AuthorizationManagerTest {
      * is therefore more specific than the Ethernet pattern of that data frame.
      */
     private static Packet specificPacket() {
+        return specificPacket(10000);
+    }
+
+    private static Packet specificPacket(int destinationPort) {
         try {
             return new EthernetPacket.Builder()
                     .srcAddr(SOURCE_MAC)
@@ -658,7 +1163,7 @@ public class AuthorizationManagerTest {
                                     .srcAddr(Inet4Address.getByName("192.168.0.50"))
                                     .srcPort(new UdpPort((short) 10001, "SABAAC"))
                                     .dstAddr(Inet4Address.getByName("192.168.0.51"))
-                                    .dstPort(new UdpPort((short) 10000, "SABAAC"))))
+                                    .dstPort(new UdpPort((short) destinationPort, "SABAAC"))))
                     .build();
         } catch (UnknownHostException exception) {
             throw new IllegalStateException(exception);
@@ -680,8 +1185,13 @@ public class AuthorizationManagerTest {
     }
 
     private AccessDecisionMessage sessionInitialization(AccessDecision... decisions) throws Exception {
-        return new AccessDecisionMessage(this.authorizationAuthority, this.scope, null, List.of(decisions))
-                .sign(remoteAuthenticator());
+        return this.sessionInitialization(pattern(), decisions);
+    }
+
+    private AccessDecisionMessage sessionInitialization(AccessRequestPattern requestPattern,
+                                                        AccessDecision... decisions) throws Exception {
+        return new AccessDecisionMessage(this.authorizationAuthority, this.scope, null, requestPattern,
+                List.of(decisions)).sign(remoteAuthenticator());
     }
 
     private AccessVerificationMessage verification(AccessDecision... decisions) throws Exception {
@@ -750,6 +1260,20 @@ public class AuthorizationManagerTest {
     }
 
     /**
+     * Authorizes an outgoing data frame and awaits the outcome, which a parked data frame only receives once the
+     * session initialization of its flow arrived.
+     */
+    private static List<PayloadExchangeMessage> authorizeOutgoing(AuthorizationManager manager, Packet packet) {
+        CompletableFuture<List<PayloadExchangeMessage>> result = new CompletableFuture<>();
+        manager.authorizeOutgoing(packet, result::complete);
+        try {
+            return result.get(TIMEOUT_SECONDS, TimeUnit.SECONDS);
+        } catch (InterruptedException | ExecutionException | TimeoutException exception) {
+            throw new AssertionError("The data frame must be enforced.", exception);
+        }
+    }
+
+    /**
      * Establishes an outgoing flow the way the protocol does: a data frame of the flow triggers the access request,
      * the session initialization answers it, and the data frame is enforced from the decisions it contains. An
      * access request is performed once per flow, so that a decision installed without a request of its flow does
@@ -763,7 +1287,7 @@ public class AuthorizationManagerTest {
                                                                AccessDecision... decisions) throws Exception {
         AccessDecisionMessage message = this.sessionInitialization(decisions);
         AtomicReference<List<PayloadExchangeMessage>> result = new AtomicReference<>();
-        Thread frame = startThread(() -> result.set(manager.authorizeOutgoing(packet())));
+        Thread frame = startThread(() -> result.set(authorizeOutgoing(manager, packet())));
         assertInstanceOf(AccessRequestMessage.class, this.pollEgress());
         manager.processMessage(message);
         join(frame);

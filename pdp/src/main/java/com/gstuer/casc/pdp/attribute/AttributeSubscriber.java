@@ -22,10 +22,11 @@ import java.util.concurrent.TimeUnit;
  * Fetches the {@link PolicyAttribute attributes} that the policies of a policy decision point (PDP) require from the
  * AASPs that publish them, and holds each value for the period of validity the publishing AASP vouches for.
  * <p>
- * A subscribed attribute is requested again shortly before its value expires, so that the PDP evaluates its
- * policies against a value an AASP currently vouches for rather than fetching attributes on the critical path of an
- * access request. A value whose period of validity has elapsed is discarded, which makes the policies requiring it
- * non-applicable until a current value arrives.
+ * A subscribed attribute is requested again ahead of the expiry of its value, so that the PDP evaluates its policies
+ * against a value an AASP currently vouches for rather than fetching attributes on the critical path of an access
+ * request. As an AASP refreshes a value more frequently than it vouches for it, the fetched value outlives the held
+ * one, and the PDP renews its access decisions before they expire. A value whose period of validity has elapsed is
+ * discarded, which makes the policies requiring it non-applicable until a current value arrives.
  */
 public class AttributeSubscriber {
     private final ConcurrentMap<AttributeIdentifier, RequestablePolicyAttribute> attributeRequests;
@@ -113,16 +114,19 @@ public class AttributeSubscriber {
                 continue;
             }
 
-            // If request exists, fulfill request and remove request from request stack.
-            this.attributes.put(identifier, attribute);
-            request.set(attribute);
+            // If request exists, fulfill request and remove request from request stack. A response received out of
+            // order must not replace a value that outlives it, as the access decisions derived from it would regress.
+            PolicyAttribute<?> heldAttribute = this.attributes.merge(identifier, attribute, (held, received) ->
+                    held.getValidUntil().isAfter(received.getValidUntil()) ? held : received);
+            request.set(heldAttribute);
         }
     }
 
     private final class AttributeUpdater implements Runnable {
-        private final static Duration REFRESH_THRESHOLD = Duration.ofMillis(50);
-        private final static Duration SLEEP_OFFSET = Duration.ofMillis(30);
-        private final static Duration RETRY_PAUSE = Duration.ofSeconds(5);
+        // Exceeds the time the access decisions derived from a value are renewed before their expiry, and allows for
+        // all retries of an attribute request before the held value expires.
+        private final static Duration FETCH_MARGIN = Duration.ofSeconds(1);
+        private final static Duration RETRY_PAUSE = Duration.ofSeconds(1);
         private final AttributeIdentifier identifier;
         private boolean isRunning = true;
 
@@ -155,17 +159,19 @@ public class AttributeSubscriber {
                     }
                 }
 
-                // Check how long attribute is valid and re-request close to end of validity
+                // Check how long attribute is valid and re-request ahead of its end of validity. An attribute of a
+                // short period of validity is re-requested halfway, as a refreshed value retains at least half of it.
                 Instant now = Instant.now();
                 long millisecondsLeft = now.until(attribute.getValidUntil(), TimeUnit.MILLISECONDS.toChronoUnit());
-                if (millisecondsLeft < REFRESH_THRESHOLD.toMillis()) {
-                    // If less time than threshold is left, update value of attribute by requesting it from provider in next loop iteration
+                long fetchMargin = Math.min(FETCH_MARGIN.toMillis(), attribute.getValidityDuration().toMillis() / 2);
+                if (millisecondsLeft <= fetchMargin) {
+                    // Update value of attribute by requesting it from provider in next loop iteration
                     requestableAttribute.set(null);
                     continue;
                 } else {
-                    // If more time than threshold is left, sleep for left time minus offset
+                    // Sleep until the value is due, and keep the current value for the evaluations in the meantime
                     try {
-                        Thread.sleep(millisecondsLeft - SLEEP_OFFSET.toMillis());
+                        Thread.sleep(millisecondsLeft - fetchMargin);
                         continue;
                     } catch (InterruptedException exception) {
                         this.isRunning = false;

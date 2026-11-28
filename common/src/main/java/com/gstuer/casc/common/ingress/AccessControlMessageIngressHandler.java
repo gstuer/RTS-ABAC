@@ -14,6 +14,8 @@ import java.net.InetSocketAddress;
 import java.util.function.Consumer;
 
 public class AccessControlMessageIngressHandler extends IngressHandler<AccessControlMessage<?>> {
+    private static final int MAX_DATAGRAM_SIZE = 65535;
+
     private final int port;
     private DatagramSocket socket;
 
@@ -27,8 +29,10 @@ public class AccessControlMessageIngressHandler extends IngressHandler<AccessCon
         DatagramSocket socket;
         try {
             socket = new DatagramSocket(new InetSocketAddress("0.0.0.0", port));
+            // The buffer is reused, as each datagram is copied out of it before the next one is received. An allocation
+            // per datagram would occupy the garbage collector at the rate of the protected data frames.
+            byte[] buffer = new byte[MAX_DATAGRAM_SIZE];
             while (!socket.isClosed()) {
-                byte[] buffer = new byte[socket.getReceiveBufferSize()];
                 DatagramPacket datagram = new DatagramPacket(buffer, buffer.length);
                 socket.receive(datagram);
 

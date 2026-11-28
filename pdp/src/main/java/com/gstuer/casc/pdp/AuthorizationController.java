@@ -194,13 +194,13 @@ public class AuthorizationController {
                     .collect(Collectors.toCollection(HashSet::new));
             nextHops.remove(message.getSource());
             for (InetAddress nextHop : nextHops) {
-                if (!this.offerSessionInitialization(nextHop, decisions)) {
+                if (!this.offerSessionInitialization(nextHop, pattern, decisions)) {
                     return;
                 }
             }
 
             // Send the session initialization to the requester
-            if (!this.offerSessionInitialization(message.getSource(), decisions)) {
+            if (!this.offerSessionInitialization(message.getSource(), pattern, decisions)) {
                 return;
             }
             long serviceTime = TimeUnit.NANOSECONDS.toMicros(System.nanoTime() - arrivalTime);
@@ -241,11 +241,13 @@ public class AuthorizationController {
      * Signs a session initialization containing the given access decisions and queues it for the given PEP.
      *
      * @param destination the address of the PEP receiving the session initialization
+     * @param pattern     the access request pattern of the answered access request
      * @param decisions   the access decisions to be sent
      * @return {@code true} if the session initialization was queued, {@code false} if signing failed.
      */
-    private boolean offerSessionInitialization(InetAddress destination, List<AccessDecision> decisions) {
-        AccessDecisionMessage decisionMessage = new AccessDecisionMessage(destination, null, decisions);
+    private boolean offerSessionInitialization(InetAddress destination, AccessRequestPattern pattern,
+                                               List<AccessDecision> decisions) {
+        AccessDecisionMessage decisionMessage = new AccessDecisionMessage(destination, null, pattern, decisions);
         Optional<AccessControlMessage<?>> optionalSignedMessage = this.authenticationClient.signMessage(decisionMessage);
         if (optionalSignedMessage.isEmpty()) {
             System.out.println("[PDP] Signing failed.");

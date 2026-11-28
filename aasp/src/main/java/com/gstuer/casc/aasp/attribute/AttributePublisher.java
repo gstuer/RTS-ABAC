@@ -8,14 +8,12 @@ import com.gstuer.casc.common.message.AttributeExchangeMessage;
 import com.gstuer.casc.common.message.AttributeExchangeRequestMessage;
 
 import java.time.Duration;
-import java.time.Instant;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
-import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
 /**
@@ -23,10 +21,11 @@ import java.util.stream.Collectors;
  * administers, and serves them to the PDPs that evaluate policies against them.
  * <p>
  * The publisher realises the attribute evaluation function of the RTS-ABAC approach: it refreshes the value of each
- * published attribute from the source of that attribute once per period of validity, and it vouches for a value for
- * that period only. A PDP that evaluates a policy against such a value bounds the period of validity of the
- * resulting access decision by it, which is why the period of an attribute corresponds to the rate at which its
- * value changes.
+ * published attribute from the source of that attribute more frequently than the period for which it vouches for a
+ * value. A served value therefore has a part of its period of validity left, which allows a PDP to fetch a value
+ * that outlives the one it holds and to renew its access decisions before they expire. A value may thereby be
+ * outdated within its period of validity, so that this period bounds the time a change of the source takes to
+ * become effective.
  */
 public class AttributePublisher {
     private final ConcurrentMap<AttributeIdentifier, PolicyAttribute<?>> attributes;
@@ -41,14 +40,21 @@ public class AttributePublisher {
         this.messageEgress = Objects.requireNonNull(messageEgress);
     }
 
-    public <T> void publish(PolicyAttribute<T> attribute) {
+    /**
+     * Publishes an attribute, whose value is refreshed periodically from now on.
+     *
+     * @param attribute     the attribute to be published, whose value supplier reads the source of the attribute
+     * @param refreshPeriod the period at which the value is refreshed
+     * @param <T>           the type of the attribute value
+     */
+    public <T> void publish(PolicyAttribute<T> attribute, Duration refreshPeriod) {
         if (!attribute.hasValueSupplier()) {
             throw new IllegalArgumentException("Cannot publish attribute without value supplier.");
         }
-        this.attributes.put(attribute.getIdentifier(), attribute);
+        this.attributes.put(attribute.getIdentifier(), attribute.constructSnapshot());
 
         // Create and start updater thread for published attribute
-        AttributeUpdater updater = new AttributeUpdater(attribute);
+        AttributeUpdater updater = new AttributeUpdater(attribute, refreshPeriod);
         this.updaters.put(attribute.getIdentifier(), updater);
         new Thread(updater).start();
     }
@@ -75,6 +81,7 @@ public class AttributePublisher {
         Set<PolicyAttribute<?>> attributes = identifiers.parallelStream()
                 .map(this::get)
                 .filter(Objects::nonNull)
+                .filter(PolicyAttribute::isValid)
                 .collect(Collectors.toSet());
         AttributeExchangeMessage exchangeMessage = new AttributeExchangeMessage(message.getSource(), null, attributes);
         Optional<AccessControlMessage<?>> signedMessage = this.authenticationClient.signMessage(exchangeMessage);
@@ -88,47 +95,39 @@ public class AttributePublisher {
                 identifiers.size(), message.getSource().getHostAddress());
     }
 
-    private static final class AttributeUpdater implements Runnable {
-        private final static Duration REFRESH_THRESHOLD = Duration.ofMillis(10);
-        private final static Duration SLEEP_OFFSET = Duration.ofMillis(5);
-        private final static Duration RETRY_PAUSE = Duration.ofMillis(500);
+    private final class AttributeUpdater implements Runnable {
         private final PolicyAttribute<?> attribute;
-        private boolean isRunning = true;
+        private final Duration refreshPeriod;
+        private volatile boolean isRunning = true;
 
-        private AttributeUpdater(PolicyAttribute<?> attribute) {
+        private AttributeUpdater(PolicyAttribute<?> attribute, Duration refreshPeriod) {
             this.attribute = Objects.requireNonNull(attribute);
+            this.refreshPeriod = Objects.requireNonNull(refreshPeriod);
         }
 
         @Override
         public void run() {
             while (isRunning) {
-                Instant now = Instant.now();
-                long millisecondsLeft = now.until(attribute.getValidUntil(), TimeUnit.MILLISECONDS.toChronoUnit());
-                if (millisecondsLeft < REFRESH_THRESHOLD.toMillis()) {
-                    // If less time than threshold is left, update value of attribute
-                    try {
-                        attribute.update();
-                    } catch (RuntimeException exception) {
-                        // A value that is momentarily unavailable, e.g. because its source cannot be read, must not
-                        // end the refresh of the attribute: the attribute expires instead, so that no PDP evaluates
-                        // a policy against a value this AASP no longer vouches for, and the next refresh retries.
-                        System.err.printf("[AASP] Refresh of attribute \"%s\" failed: %s\n",
-                                attribute.getIdentifier().getName(), exception.getMessage());
-                        try {
-                            Thread.sleep(RETRY_PAUSE.toMillis());
-                        } catch (InterruptedException interruptedException) {
-                            this.isRunning = false;
-                            break;
-                        }
-                    }
-                } else {
-                    // If more time than threshold is left, sleep for left time minus offset
-                    try {
-                        Thread.sleep(millisecondsLeft - SLEEP_OFFSET.toMillis());
-                    } catch (InterruptedException exception) {
-                        this.isRunning = false;
-                        break;
-                    }
+                try {
+                    Thread.sleep(this.refreshPeriod.toMillis());
+                } catch (InterruptedException exception) {
+                    this.isRunning = false;
+                    break;
+                }
+
+                if (!this.isRunning) {
+                    break;
+                }
+
+                try {
+                    attribute.update();
+                    AttributePublisher.this.attributes.put(attribute.getIdentifier(), attribute.constructSnapshot());
+                } catch (RuntimeException exception) {
+                    // A value that is momentarily unavailable, e.g. because its source cannot be read, must not
+                    // end the refresh of the attribute: the served value expires instead, so that no PDP evaluates
+                    // a policy against a value this AASP no longer vouches for, and the next refresh retries.
+                    System.err.printf("[AASP] Refresh of attribute \"%s\" failed: %s\n",
+                            attribute.getIdentifier().getName(), exception.getMessage());
                 }
             }
         }

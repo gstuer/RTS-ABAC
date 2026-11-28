@@ -1,0 +1,57 @@
+package com.gstuer.casc.common.ingress;
+
+import com.gstuer.casc.common.message.AccessControlMessage;
+import com.gstuer.casc.common.message.KeyExchangeRequestMessage;
+import com.gstuer.casc.common.serialization.JsonProcessor;
+import org.junit.jupiter.api.Test;
+
+import java.net.DatagramPacket;
+import java.net.DatagramSocket;
+import java.net.InetAddress;
+import java.util.List;
+import java.util.Set;
+import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.TimeUnit;
+import java.util.stream.Collectors;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+/**
+ * Tests the reception of access control messages. The handler receives into one buffer, which must not affect the
+ * messages handled concurrently, also if a long message is followed by a shorter one.
+ */
+public class AccessControlMessageIngressHandlerTest {
+    private static final long TIMEOUT_SECONDS = 5;
+
+    @Test
+    public void testMessagesOfDifferentLengthsAreReceivedIntact() throws Exception {
+        InetAddress host = InetAddress.getLoopbackAddress();
+        int port;
+        try (DatagramSocket probe = new DatagramSocket(0)) {
+            port = probe.getLocalPort();
+        }
+        BlockingQueue<AccessControlMessage<?>> received = new LinkedBlockingQueue<>();
+        Thread handler = new Thread(new AccessControlMessageIngressHandler(port, received::offer)::open);
+        handler.setDaemon(true);
+        handler.start();
+        Thread.sleep(200);
+
+        JsonProcessor jsonProcessor = new JsonProcessor();
+        List<String> payloads = List.of("a".repeat(1000), "b".repeat(10), "c".repeat(500), "d");
+        try (DatagramSocket sender = new DatagramSocket()) {
+            for (String payload : payloads) {
+                byte[] data = jsonProcessor.serialize(new KeyExchangeRequestMessage(host, null, payload));
+                sender.send(new DatagramPacket(data, data.length, host, port));
+            }
+        }
+
+        // The messages are handled by a thread each, so that their order is not defined
+        Set<Object> receivedPayloads = new java.util.HashSet<>();
+        for (int index = 0; index < payloads.size(); index++) {
+            AccessControlMessage<?> message = received.poll(TIMEOUT_SECONDS, TimeUnit.SECONDS);
+            receivedPayloads.add(message.getPayload());
+        }
+        assertEquals(payloads.stream().collect(Collectors.toSet()), receivedPayloads);
+    }
+}

@@ -16,6 +16,7 @@ import org.junit.jupiter.api.Test;
 import java.net.InetAddress;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.LinkedBlockingQueue;
@@ -25,6 +26,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Tests how a PDP fetches the attributes its policies require from the AASPs that publish them. The responses are
@@ -119,6 +121,60 @@ public class AttributeSubscriberTest {
                 this.attribute(1L, Duration.ofSeconds(5))));
 
         assertNull(this.subscriber.get(this.identifier));
+    }
+
+    /**
+     * A held value is requested again ahead of its expiry, so that the PDP derives its renewed access decisions from
+     * a value that outlives the held one, and the access decisions are renewed before the held ones expire. The held
+     * value remains available until the fetched value arrives.
+     */
+    @Test
+    public void testHeldValueIsFetchedAgainBeforeItExpires() throws Exception {
+        this.awaitRequest();
+        PolicyAttribute<?> heldValue = this.attribute(1L, Duration.ofSeconds(2));
+
+        this.subscriber.processVerifiedMessage(this.resolution(this.aasp, heldValue));
+        assertNull(this.egress.poll(800, TimeUnit.MILLISECONDS), "A fresh value is not requested again yet.");
+
+        assertInstanceOf(AttributeExchangeRequestMessage.class, this.egress.poll(TIMEOUT_SECONDS, TimeUnit.SECONDS));
+        assertTrue(Instant.now().plusMillis(500).isBefore(heldValue.getValidUntil()),
+                "The value has to be requested a margin ahead of its expiry.");
+        assertEquals(1L, this.subscriber.get(this.identifier).getValue(), "The held value has to remain available.");
+
+        this.subscriber.processVerifiedMessage(this.resolution(this.aasp, this.attribute(0L, Duration.ofSeconds(5))));
+        assertEquals(0L, this.subscriber.get(this.identifier).getValue());
+    }
+
+    /**
+     * A response received out of order does not replace a value that outlives it, as the access decisions derived from
+     * the older value would expire earlier than those already issued.
+     */
+    @Test
+    public void testOlderValueDoesNotReplaceANewerOne() throws Exception {
+        this.awaitRequest();
+        this.subscriber.processVerifiedMessage(this.resolution(this.aasp, this.attribute(1L, Duration.ofSeconds(60))));
+        this.subscriber.processVerifiedMessage(this.resolution(this.aasp, this.attribute(2L, Duration.ofSeconds(5))));
+
+        assertEquals(1L, this.subscriber.get(this.identifier).getValue());
+    }
+
+    /**
+     * An attribute that cannot be fetched is requested again after a short pause, so that the policies requiring it
+     * recover soon after an AASP becomes reachable again.
+     */
+    @Test
+    public void testUnansweredAttributeIsRequestedAgainAfterAShortPause() throws Exception {
+        this.awaitRequest();
+        long start = System.nanoTime();
+        long lastRequest = start;
+        while (TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start) < 3000) {
+            if (Objects.nonNull(this.egress.poll(100, TimeUnit.MILLISECONDS))) {
+                long gap = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - lastRequest);
+                assertTrue(gap < 2000, "The gap between two attribute requests must be short: " + gap);
+                lastRequest = System.nanoTime();
+            }
+        }
+        assertTrue(TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - lastRequest) < 2000);
     }
 
     /**

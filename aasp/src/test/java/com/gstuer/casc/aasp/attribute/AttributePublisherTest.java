@@ -17,12 +17,17 @@ import java.util.concurrent.LinkedBlockingQueue;
 import java.util.stream.LongStream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 public class AttributePublisherTest {
+    /**
+     * A value is refreshed at its refresh period rather than once per period of validity, as an AASP refreshes a value
+     * more frequently than it vouches for it.
+     */
     @Test
-    public void testUpdaterTiming() throws UnknownHostException, InterruptedException {
+    public void testValueIsRefreshedAtItsRefreshPeriod() throws UnknownHostException, InterruptedException {
         // Test Setup
-        Duration validityDuration = Duration.ofMillis(50);
+        Duration refreshPeriod = Duration.ofMillis(50);
         InetAddress address = InetAddress.getByName("127.0.0.1");
         BlockingQueue<AccessControlMessage<?>> messageEgress = new LinkedBlockingQueue<>();
         AuthenticationClient authenticationClient = new AuthenticationClient(address, new NoOperationAuthenticator(), messageEgress);
@@ -30,26 +35,22 @@ public class AttributePublisherTest {
         InetAddress provider = InetAddress.getByName("127.0.0.1");
         Iterator<Long> longIterator = LongStream.iterate(0, i -> i + 1).iterator();
         LongAttribute attribute = new LongAttribute(new AttributeIdentifier("ID", provider),
-                Instant.now(), validityDuration, longIterator::next);
+                Instant.now(), Duration.ofSeconds(60), longIterator::next);
 
         // Test Execution
         assertEquals(0L, attribute.getValue());
-        publisher.publish(attribute);
+        publisher.publish(attribute, refreshPeriod);
         assertEquals(0L, attribute.getValue());
-        Thread.sleep(validityDuration.toMillis());
-        assertEquals(1L, attribute.getValue());
-        Thread.sleep(validityDuration.toMillis());
-        assertEquals(2L, attribute.getValue());
-        Thread.sleep(validityDuration.toMillis());
-        assertEquals(3L, attribute.getValue());
-        Thread.sleep(validityDuration.toMillis());
-        assertEquals(4L, attribute.getValue());
+        Thread.sleep(5 * refreshPeriod.toMillis() + refreshPeriod.toMillis() / 2);
+        long refreshes = attribute.getValue();
+        assertTrue(refreshes >= 4 && refreshes <= 5, "Refreshes within 5.5 periods: " + refreshes);
+        publisher.unpublish(attribute);
     }
 
     @Test
     public void testUnpublish() throws UnknownHostException, InterruptedException {
         // Test Setup
-        Duration validityDuration = Duration.ofMillis(50);
+        Duration refreshPeriod = Duration.ofMillis(50);
         InetAddress address = InetAddress.getByName("127.0.0.1");
         BlockingQueue<AccessControlMessage<?>> messageEgress = new LinkedBlockingQueue<>();
         AuthenticationClient authenticationClient = new AuthenticationClient(address, new NoOperationAuthenticator(), messageEgress);
@@ -57,15 +58,15 @@ public class AttributePublisherTest {
         InetAddress provider = InetAddress.getByName("127.0.0.1");
         Iterator<Long> longIterator = LongStream.iterate(0, i -> i + 1).iterator();
         LongAttribute attribute = new LongAttribute(new AttributeIdentifier("ID", provider),
-                Instant.now(), validityDuration, longIterator::next);
+                Instant.now(), Duration.ofSeconds(60), longIterator::next);
 
         // Test Execution
-        publisher.publish(attribute);
+        publisher.publish(attribute, refreshPeriod);
         assertEquals(0L, attribute.getValue());
-        Thread.sleep(validityDuration.toMillis());
+        Thread.sleep(refreshPeriod.toMillis() + refreshPeriod.toMillis() / 2);
         assertEquals(1L, attribute.getValue());
         publisher.unpublish(attribute);
-        Thread.sleep(2 * validityDuration.toMillis());
+        Thread.sleep(2 * refreshPeriod.toMillis());
         assertEquals(1L, attribute.getValue());
     }
 }
