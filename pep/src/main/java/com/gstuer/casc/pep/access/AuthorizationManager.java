@@ -47,7 +47,9 @@ import java.util.function.Consumer;
 import java.util.stream.Collectors;
 
 public class AuthorizationManager {
-    private static final int MAX_REQUESTED_FLOWS = 1024;
+    // Exceeds the number of flows a PEP enforces at a time, as a retained flow that is removed although it is active
+    // is requested again for each of its data frames while it is not retained.
+    static final int MAX_REQUESTED_FLOWS = 16384;
     private static final int MAX_PARKED_FLOWS = 64;
     private static final int MAX_PARKED_FRAMES = 8192;
     private static final long RENEWAL_CHECK_PERIOD_MILLISECONDS = 50;

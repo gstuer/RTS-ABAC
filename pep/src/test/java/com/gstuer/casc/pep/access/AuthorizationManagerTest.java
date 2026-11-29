@@ -1245,10 +1245,10 @@ public class AuthorizationManagerTest {
     public void testBoundOfRetainedFlowsRemovesTheLeastRecentFlow() throws Exception {
         AuthorizationManager manager = this.createManager(null, null);
         assertEquals(1, this.establishOutgoingFlow(manager, grant(pattern(), this.nextHop, 60)).size());
-        for (int port = 0; port < 1024; port++) {
+        for (int port = 0; port < AuthorizationManager.MAX_REQUESTED_FLOWS; port++) {
             Packet flowPacket = specificPacket(port + 2000);
             AccessRequestPattern flowPattern = PatternFactory.derivePatternFrom(flowPacket);
-            if (port == 1023) {
+            if (port == AuthorizationManager.MAX_REQUESTED_FLOWS - 1) {
                 // The established flow is used before the bound is exceeded, so that the oldest flow is another one
                 authorizeOutgoing(manager, packet());
                 this.egress.clear();
@@ -1265,6 +1265,34 @@ public class AuthorizationManagerTest {
         manager.authorizeOutgoing(packet(), messages -> forwardingThread.set(Thread.currentThread()));
 
         assertEquals(Thread.currentThread(), forwardingThread.get(), "The used flow has to remain established.");
+        manager.close();
+    }
+
+    /**
+     * A PEP enforcing thousands of flows at a time retains all of them, so that the second data frame of each flow
+     * finds its cached access decisions instead of awaiting another access request.
+     */
+    @Test
+    public void testThousandsOfFlowsAreNotRequestedAgain() throws Exception {
+        AuthorizationManager manager = this.createManager(null, null);
+        int flowCount = 5000;
+        for (int port = 0; port < flowCount; port++) {
+            Packet flowPacket = specificPacket(port + 2000);
+            AccessRequestPattern flowPattern = PatternFactory.derivePatternFrom(flowPacket);
+            CompletableFuture<List<PayloadExchangeMessage>> result = new CompletableFuture<>();
+            manager.authorizeOutgoing(flowPacket, result::complete);
+            assertInstanceOf(AccessRequestMessage.class, this.pollEgress());
+            manager.processMessage(this.sessionInitialization(flowPattern, grant(flowPattern, this.nextHop, 60)));
+            assertEquals(1, result.get(TIMEOUT_SECONDS, TimeUnit.SECONDS).size());
+        }
+        this.egress.clear();
+
+        for (int port = 0; port < flowCount; port++) {
+            AtomicReference<Thread> forwardingThread = new AtomicReference<>();
+            manager.authorizeOutgoing(specificPacket(port + 2000), messages -> forwardingThread.set(Thread.currentThread()));
+            assertEquals(Thread.currentThread(), forwardingThread.get(), "Each flow has to remain established.");
+        }
+        assertTrue(this.egress.isEmpty(), "No flow must be requested again.");
         manager.close();
     }
 
