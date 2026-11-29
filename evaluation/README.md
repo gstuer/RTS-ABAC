@@ -1,0 +1,187 @@
+# Performance Evaluation of RTS-ABAC
+
+This directory contains the programs, configurations, and results of the performance analysis of RTS-ABAC (Sec. 4.1
+of the manuscript). The experiments of the second revision are run by the scripts in `experiments/`, and their
+results are stored in `results/`. The remaining directories hold the tools the scripts use and the material of
+earlier versions of the manuscript.
+
+| Directory | Content |
+|---|---|
+| `experiments/` | Runners of the experiments A to D, the campaign runner, testbed control, and the packet sniffer |
+| `results/<YYYY-MM-DD_HH-MM>/` | Results of one campaign, named after its start, with one subdirectory per experiment |
+| `rtt-estimation/` | RTT benchmark: `ActiveEntity.py` (measures), `PassiveEntity.py` (mirrors), plotting scripts |
+| `flow-generator/` | `FlowGenerator.py`, which sends one datagram to each of a range of UDP ports to create flows |
+| `policies/`, `attributes/`, `load_experiments/`, `pcap-test/`, `python-cryptography-performance-evaluation/`, `rtt-estimation/results/` | Material and results of earlier versions of the manuscript |
+
+## Testbed
+
+The testbed consists of five Raspberry Pi 5 and the workstation that runs the experiments (`192.168.0.100`). The protected entities are connected to the network only through their DEP, which runs as a
+bump-in-the-wire between its interfaces `eth0` (network) and `eth1` (entity, USB Ethernet adapter).
+
+| Host | Address | Role |
+|---|---|---|
+| strawberry | `192.168.0.60` | DEP 1, protects the active entity |
+| cranberry | `192.168.0.61` | DEP 2, protects the passive entity |
+| lingonberry | `192.168.0.62` | Active entity (RTT benchmark client, flow generator, iperf3 client) |
+| gooseberry | `192.168.0.63` | Passive entity (RTT benchmark mirror, iperf3 server) |
+| huckleberry | `192.168.0.64` | PDP; additionally AASP `.65`, verifying PDP `.66`, and PASP `.67` |
+
+The additional addresses of huckleberry are added by the runner at the start of a configuration and removed at the
+end (`ip addr`, not persistent). All components and measurement programs run with real-time round-robin scheduling
+at priority 99 on the cores 1-3 (`sudo chrt -r 99 taskset -c 1-3`), as core 0 handles the interrupts of the network
+interfaces (see "Running the Components" in the main README). The workstation reaches the entities through the SSH
+bypass of the DEPs, i.e. only while the DEPs run.
+
+## Running a Campaign
+
+Prerequisites: the jars are built (`./gradlew jar` with JDK 21), the testbed is attached, the workstation does not
+suspend, and nothing else uses the testbed. Then:
+
+    cd evaluation/experiments
+    setsid nohup python3 -u campaign.py > campaign.out 2>&1 < /dev/null &
+
+Options: `--only=D,B,A,C` runs a subset, `--dry` runs shortened versions (into `results/<start>-dry/`), and
+`--out=<directory>` selects another output directory. The campaign
+
+1. checks that the DEPs and huckleberry are reachable and stops all components and entities;
+2. deploys `pep.jar` to both DEPs and `pdp.jar`, `pasp.jar`, and `aasp.jar` to huckleberry, and records the Git
+   revision, the uncommitted changes, and the checksums of the deployed jars in `environment.txt` and
+   `environment.diff`;
+3. runs the experiments D, B, A, and C, each as a process of its own with a timeout (D 3 h, B 2 h, A 5 h, C 5 h),
+   so that a failing experiment does not prevent the following ones;
+4. stops all components and entities and removes the additional addresses.
+
+A full campaign takes about 7.8 h. Each experiment can also be run on its own:
+`python3 exp_<x>.py <output directory> [--dry]`.
+
+## Results Layout
+
+Each experiment directory contains:
+
+| File | Content |
+|---|---|
+| `run.log` | Progress and one JSON line per measured configuration |
+| `console.log` | Standard output and error of the runner |
+| `summary.json` | The results of all configurations, as used for the manuscript |
+| `<label>.json` | One run of the RTT benchmark: all round-trip times in ms (`roundTripTimes`), lost exchanges, and statistics |
+| `policies-<name>.json`, `attributes-<name>.json` | The policy and attribute documents given to the PASP and AASP |
+| `logs/<configuration>/` | Logs of both DEPs (`dep1-pep.log`, `dep2-pep.log`), PDP, verifying PDP, PASP, and AASP; each line starts with the Unix time at which it was written |
+| `captures/` (A, B) | Packets of the access control protocol at huckleberry: time stamp of the kernel, direction, addresses, ports, and length |
+| `iperf/` (C) | iperf3 result documents including the server output |
+| `cpu/` (D) | Clock, temperature, and throttling state of all Raspberry Pi every 5 s |
+
+The RTT benchmark `ActiveEntity.py <destination> <port> <readings> <label> <inter-message timeout> <receive timeout>
+[<pause>]` sends five initial messages, which are not measured, and then `readings` sequential exchanges; it writes
+`<label>.json`. An exchange whose reply does not arrive within the receive timeout counts as lost.
+
+## Experiments
+
+All experiments use the two granting policies of the performance analysis, one per direction of the exchange
+between the active and the passive entity (fully specified Ethernet flow patterns, nexthop the DEP of the receiving
+entity), unless stated otherwise. *Static* policies have a maximum validity (`maxValidity`); *dynamic* policies
+instead have an auxiliary precondition on the attribute `intruded` that the AASP vouches for (`validity`), so that
+the PDP refreshes and the DEPs renew the decisions during a run. Components are not restarted between configurations
+that differ only in their policies, so that their runtime environments stay warm; policies change through the policy
+document, which the PASP observes.
+
+### D: Enforcement Overhead (`tab:rtt_metrics`, `tab:rtt_share`)
+
+Question: how much latency does RTS-ABAC add to a message exchange, and how does it depend on the authentication
+algorithm?
+
+- Configurations: None (DEPs forward all frames, `-f`), NoOp (no signature), HMAC (`HmacSHA512/256`), Ed25519,
+  RSA-2048 (`SHA512withRSA`); static policies valid for 2 h, i.e. no renewal during a run.
+- Procedure per configuration: restart of all components, 2 x 10000 discarded exchanges (warm-up of the DEPs, whose
+  just-in-time compilation is incomplete after 2 x 1000), then 100000 measured exchanges without pause.
+- Results (`summary.json`): mean, median, standard deviation, minimum, maximum, range, mid-range, 99th and 99.9th
+  percentile in ms, and the number of exchanges within 6, 40, 200, and 1000 ms, i.e. twice the transfer times of the
+  message types 1A/4, 1B, 2, and 3 (P5).
+- Files: `d_<configuration>.json`, `d_<configuration>_warmup<1|2>.json`.
+
+### B: Decisions per Flow and Flows per DEP (enforcement overhead paragraph)
+
+Question: does the enforcement overhead depend on the number of decisions that match a flow, or on the number of
+flows whose decisions a DEP caches? And how long does the PDP take to answer with many policies?
+
+- NoOp authentication, as in the corresponding row of D; only the PDP runs (no verifying PDP).
+- Warm-up: 10000 flows to ports without a policy (UDP 40000-49999), which the PDP answers with the default denial.
+  The DEPs run with `--idle-timeout 60`, and the runner waits 130 s, so that these flows are neither renewed nor
+  cached when the measurement starts. Then 2 x 10000 discarded exchanges.
+- Config 1, k in {1, 2, 5, 10}: k granting decisions per direction match the measured flow (UDP port 8100 + k):
+  nested flow patterns of increasing specificity (UDP destination port; plus IPv4 protocol; plus source address;
+  plus both ports), and above four, conflicting copies of the most specific pattern. All of them resolve to the same
+  next hop, so that the DEP derives a composite decision. Each k has a flow of its own, as a cached session
+  initialization states the policy set of its time.
+- Config 2, n in {1, 5, 10, 50, 100, 250, 500, 1000, 5000, 10000}: one policy per flow for n flows, i.e. the measured
+  flow (UDP port 8000) and n - 1 further flows (UDP destination ports from 20000). The policies are added
+  incrementally through the policy document; the flow generator then sends two datagrams to each new port (two
+  passes at 200 flows/s), so that both DEPs cache the decisions of all n flows. The DEP logs confirm the number of
+  cached flows (`caches` in `summary.json`).
+- 100000 measured exchanges per k and n; PDP service times of the newly generated flows per n, from the packet
+  capture (`pdp_service_median_us`, `pdp_service_p99_us`, `pdp_requests`).
+- Files: `b_k<k>.json`, `b_n<n>.json`, `captures/sniff-b_flows_n<n>.txt`, `policies-B-k<k>.json`, `policies-B-n<n>.json`.
+
+### A: Access Request, Session Initialization, and Verification Overhead (`tab:first_exchange_results`)
+
+Question: how much does the first exchange of a flow take longer, i.e. one that awaits an access request and a
+session initialization per direction, with and without access decision verification?
+
+- HMAC authentication; PASP, AASP, PDP, and verifying PDP run in all configurations.
+- Every measured exchange is the first of both of its flows: the DEPs cease renewing a flow after 1 s without frames
+  (`--idle-timeout 1`), all decisions are valid for 1 s (static: `maxValidity` 1 s; dynamic: attribute validity 1 s,
+  refreshed every 0.5 s), and the benchmark pauses 3 s between two exchanges.
+- Configurations: {static, dynamic} x {no verification, sending DEP (`--decision-verification none 192.168.0.66`),
+  receiving DEP (`--decision-verification 192.168.0.66 none`), both}. All components restart per verification
+  setting; the PDP is warmed up with 10000 generated flows (UDP 30000-39999) after each start.
+- Procedure per configuration: 2000 exchanges without pause as the steady-state baseline, then 500 measured first
+  exchanges. Session initialization overhead = RTT of a first exchange minus the baseline median.
+- PDP service time: from the receipt of an access or verification request of a DEP at the interface of huckleberry
+  to the transmission of the next message to that DEP, over all requests during the 500 exchanges (including
+  renewals). The counts of access requests and discarded frames of both DEPs come from their logs.
+- Files: `a_<policies>_<verification>.json` (first exchanges), `a_<policies>_<verification>_steady.json`,
+  `captures/sniff-a_<policies>_<verification>.txt`.
+
+### C: Throughput Bounds (`tab:load_results`)
+
+Question: which frame rate do the DEPs sustain, and how does load affect the latency of a concurrent exchange?
+
+- HMAC authentication. Variants: static policies (valid for 2 h), dynamic policies (validity 5 s, refresh 1 s), and
+  the DEPs forwarding all frames as a baseline.
+- Load: iperf3 sends UDP datagrams of 150 B from the active to the passive entity at a fixed rate for 60 s (client
+  and server with RR 99 on the cores 1-3). Concurrently, the RTT benchmark measures a second flow with 5000
+  exchanges 10 ms apart.
+- Ladder: a discarded run at 4000 frames/s, then 600, 1200, 1800, 2400, 3000, 4000, 4800, then steps of 1000 until a
+  run is not sustained (cap 40000), then steps of 200 from the last sustained rate. A run is sustained if iperf3 sent
+  at least 98 % of the datagrams and at most 0.1 % were lost.
+- Repetitions: five runs each at 4000 and 4800 frames/s (80 samples per cycle at 50 and 60 Hz) and at the highest
+  sustained rate of the ladder; the maximum is the highest rate at which all five runs are sustained, stepping down by
+  200 if one fails.
+- Results (`summary.json`): per run the lost and sent datagrams, the loss in %, whether it was sustained, and the
+  median, 99th percentile, maximum, and number within 6 ms of the concurrent exchanges.
+- Files: `iperf/c_<variant>_<rate>_<run>.json`, `c_<variant>_<rate>_<run>_rtt.json`.
+
+## Campaigns
+
+### `results/2026-11-28_22-33/`: experiments D, B, A, C
+
+Revision `0d215b4`, no uncommitted changes (`environment.txt`). Duration 7.8 h, all experiments completed without
+failure. Remarks:
+
+- **D:** the CPU state was not recorded (`cpu/` is empty), as the sampler stopped itself; this is fixed in
+  `testbed.py`. The throttling flags of all five Raspberry Pi (`vcgencmd get_throttled`), which accumulate from the
+  boot on 2026-11-28 13:21, were `0x0` after the campaign, i.e. no throttling or undervoltage occurred.
+- **D, RSA-2048:** a single exchange (number 93119) took 369.8 ms; all others are within 28 ms, without a slow phase.
+  This one exchange determines the maximum, range, and mid-range of the row and is the only one above 40 ms.
+- **C, dynamic:** one of five runs at 11600 and at 11800 frames/s each lost about 5.5 % of its datagrams in a burst,
+  which is why the maximum stepped down to 11400 frames/s.
+- **B:** superseded by `2026-11-29_06-29/B`. With more than 1024 flows, the DEPs removed active flows from the set of
+  flows they renew (`MAX_REQUESTED_FLOWS`), so that the second pass of the flow generator requested each flow again
+  for n = 5000 and 10000 (`pdp_requests` of 8000 and 10000 instead of 4000 and 5000). The measured flow was not
+  affected.
+
+### `results/2026-11-29_06-29/`: experiment B
+
+Repetition of B after raising the bound of renewed flows of a DEP from 1024 to 16384 (uncommitted change of
+`AuthorizationManager`, see `environment.diff`; the other jars were rebuilt from the same revision). Duration
+35.8 min, no failures. The generated flows are requested once each (`pdp_requests` of 4000 and 5000 for n = 5000 and
+10000), and both DEPs cache all n flows. These are the results of B in the manuscript.
