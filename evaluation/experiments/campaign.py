@@ -13,7 +13,7 @@ import subprocess
 import sys
 import time
 
-from testbed import Testbed, REPOSITORY, EXPERIMENTS, NET, DEP1, DEP2, HUCK, ACTIVE, PASSIVE
+from testbed import Testbed, REPOSITORY, EXPERIMENTS, NET, DEP1, DEP2, HUCK, ACTIVE, PASSIVE, GOVERNOR
 
 # Experiment, script, timeout in seconds of a full and of a dry run
 EXPERIMENTS_ORDER = [("D", "exp_d.py", 3 * 3600, 1800), ("B", "exp_b.py", 2 * 3600, 1800),
@@ -51,6 +51,7 @@ def main():
     with open(environment, "w") as file:
         for command in (["git", "log", "-1", "--format=%H %s"], ["git", "status", "--short"], ["git", "diff", "--stat"]):
             file.write("$ %s\n%s\n" % (" ".join(command), subprocess.run(command, cwd=REPOSITORY, capture_output=True, text=True).stdout))
+        file.write("CPU frequency governor of all Raspberry Pi during the measurements: %s\n" % GOVERNOR)
         for jar, hosts in JARS:
             local = REPOSITORY / jar / "build" / "libs" / ("%s.jar" % jar)
             checksum = subprocess.run(["md5sum", str(local)], capture_output=True, text=True).stdout.split()[0]

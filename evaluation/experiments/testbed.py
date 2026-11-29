@@ -19,6 +19,8 @@ DEP1, DEP2, ACTIVE, PASSIVE, HUCK = "60", "61", "62", "63", "64"
 PDP, AASP, VERIFIER, PASP = NET + "64", NET + "65", NET + "66", NET + "67"
 LINGON, GOOSE = "2c:cf:67:a8:51:24", "2c:cf:67:a8:51:7e"
 RT = "sudo chrt -r 99 taskset -c 1-3"
+# CPU frequency governor during the measurements; the default governor of the Raspberry Pi OS is restored afterwards
+GOVERNOR, DEFAULT_GOVERNOR = "performance", "ondemand"
 SSH = ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=8"]
 SCP = ["scp", "-q", "-o", "BatchMode=yes"]
 CRYPTO = {"None": "NoOperation", "NoOp": "NoOperation", "HMAC": "HmacSHA512/256", "Ed25519": "Ed25519",
@@ -166,6 +168,8 @@ class Testbed:
             self.launch(host, "pep.jar -i eth0 -s eth1 --authorization %s %s %s %s"
                         % (PDP, crypto, "-f" if forward else "", dep_arguments), "pep.log")
         time.sleep(8)
+        # Only now, as the workstation reaches the entities only while the DEPs run
+        self.set_governor(GOVERNOR, required=True)
         self.copy_tools()
         self.start_passive()
         self.log("started", tag, "| DEP 1:", self.pi(DEP1, "P=$(pgrep -x java); echo $(ps -o cls=,rtprio= -p $P) cores"
@@ -189,8 +193,21 @@ class Testbed:
             self.stop_entities()
         finally:
             self.collect_logs()
+            self.set_governor(DEFAULT_GOVERNOR, required=False)
             self.stop_components()
             self.aliases(False)
+
+    def set_governor(self, governor, required):
+        """Sets the CPU frequency governor of all cores of all Raspberry Pi (not persistent) and logs each change.
+        If required, a host whose governor differs afterwards, e.g. as it is unreachable, aborts the configuration."""
+        for host in (DEP1, DEP2, ACTIVE, PASSIVE, HUCK):
+            state = self.pi(host, "g=/sys/devices/system/cpu/cpu*/cpufreq/scaling_governor; grep -qv '^%s$' $g &&"
+                                  " { echo %s | sudo tee $g > /dev/null; echo changed $(vcgencmd measure_clock arm); };"
+                                  " echo $(sort -u $g)" % (governor, governor)).splitlines()
+            if state and state[0].startswith("changed"):
+                self.log("governor of", host, "set to", state[-1], "|", state[0].split(" ", 1)[1])
+            if required and (not state or state[-1] != governor):
+                raise RuntimeError("governor of %s is %r instead of %s" % (host, state[-1] if state else None, governor))
 
     # -- measurements ---------------------------------------------------------------------------------------------
     def rtt(self, label, readings, pause=0.0, receive_timeout=5.0, per_exchange=0.002, port=8000):

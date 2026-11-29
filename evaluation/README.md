@@ -29,8 +29,11 @@ bump-in-the-wire between its interfaces `eth0` (network) and `eth1` (entity, USB
 The additional addresses of huckleberry are added by the runner at the start of a configuration and removed at the
 end (`ip addr`, not persistent). All components and measurement programs run with real-time round-robin scheduling
 at priority 99 on the cores 1-3 (`sudo chrt -r 99 taskset -c 1-3`), as core 0 handles the interrupts of the network
-interfaces (see "Running the Components" in the main README). The workstation reaches the entities through the SSH
-bypass of the DEPs, i.e. only while the DEPs run.
+interfaces (see "Running the Components" in the main README). The runner sets the CPU frequency governor of all
+cores of all five Raspberry Pi to `performance`, i.e. a fixed clock of 2.4 GHz, at each start of the components, and
+restores the default `ondemand` at the end of each experiment (`Testbed.set_governor`, not persistent). The
+campaigns up to `2026-11-29_08-39` ran with `ondemand`, which varies the clock between 1.5 and 2.4 GHz. The
+workstation reaches the entities through the SSH bypass of the DEPs, i.e. only while the DEPs run.
 
 ## Running a Campaign
 
@@ -45,11 +48,11 @@ Options: `--only=D,B,A,C` runs a subset, `--dry` runs shortened versions (into `
 
 1. checks that the DEPs and huckleberry are reachable and stops all components and entities;
 2. deploys `pep.jar` to both DEPs and `pdp.jar`, `pasp.jar`, and `aasp.jar` to huckleberry, and records the Git
-   revision, the uncommitted changes, and the checksums of the deployed jars in `environment.txt` and
-   `environment.diff`;
+   revision, the uncommitted changes, the CPU frequency governor, and the checksums of the deployed jars in
+   `environment.txt` and `environment.diff`;
 3. runs the experiments D, B, A, and C, each as a process of its own with a timeout (D 3 h, B 2 h, A 5 h, C 5 h),
    so that a failing experiment does not prevent the following ones;
-4. stops all components and entities and removes the additional addresses.
+4. stops all components and entities, restores the default governor, and removes the additional addresses.
 
 A full campaign takes about 7.8 h. Each experiment can also be run on its own:
 `python3 exp_<x>.py <output directory> [--dry]`.
