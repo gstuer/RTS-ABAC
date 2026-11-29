@@ -284,9 +284,10 @@ class Testbed:
                           " echo $(date +%%s.%%N) $(vcgencmd measure_clock arm) $(vcgencmd measure_temp) $(vcgencmd get_throttled);"
                           " sleep %d; done' > cpu-state.log 2>&1 < /dev/null & echo $! > cpu-sampler.pid; true" % period)
 
-    def cpu_sampler_stop(self):
+    def cpu_sampler_stop(self, label):
+        """Stops the sampler and stores its log as cpu/<label>-<host>.log, so that each configuration keeps its own."""
         directory = self.out / "cpu"
         directory.mkdir(exist_ok=True)
         for host in (DEP1, DEP2, ACTIVE, PASSIVE, HUCK):
             self.pi(host, "test -f cpu-sampler.pid && kill $(cat cpu-sampler.pid) 2>/dev/null; rm -f cpu-sampler.pid; true")
-            self.get(host, "cpu-state.log", directory / ("cpu-%s.log" % host))
+            self.get(host, "cpu-state.log", directory / ("%s-%s.log" % (label, host)))

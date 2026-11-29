@@ -68,7 +68,7 @@ Each experiment directory contains:
 | `logs/<configuration>/` | Logs of both DEPs (`dep1-pep.log`, `dep2-pep.log`), PDP, verifying PDP, PASP, and AASP; each line starts with the Unix time at which it was written |
 | `captures/` (A, B) | Packets of the access control protocol at huckleberry: time stamp of the kernel, direction, addresses, ports, and length |
 | `iperf/` (C) | iperf3 result documents including the server output |
-| `cpu/` (D) | Clock, temperature, and throttling state of all Raspberry Pi every 5 s |
+| `cpu/` (D) | Clock, temperature, and throttling state of all Raspberry Pi every 5 s, one file per configuration and host (`<label>-<host>.log`) |
 
 The RTT benchmark `ActiveEntity.py <destination> <port> <readings> <label> <inter-message timeout> <receive timeout>
 [<pause>]` sends five initial messages, which are not measured, and then `readings` sequential exchanges; it writes
@@ -185,3 +185,18 @@ Repetition of B after raising the bound of renewed flows of a DEP from 1024 to 1
 `AuthorizationManager`, see `environment.diff`; the other jars were rebuilt from the same revision). Duration
 35.8 min, no failures. The generated flows are requested once each (`pdp_requests` of 4000 and 5000 for n = 5000 and
 10000), and both DEPs cache all n flows. These are the results of B in the manuscript.
+
+### `results/2026-11-29_08-39/`: experiment D
+
+Repetition of D with revision `e7f0178`, no uncommitted changes. Duration 58.7 min, no failures, no exchange lost.
+Medians and 99th percentiles agree with `2026-11-28_22-33/D` within 0.05 ms; all HMAC exchanges are again within
+6 ms (maximum 2.6 ms). Remarks:
+
+- **Rare slow exchanges with public key cryptography:** Ed25519 has four exchanges of 14 to 48 ms (numbers 72894 to
+  84342), RSA-2048 seven of 18 to 37 ms (mostly numbers 24270 to 27885). The first campaign has six such RSA-2048
+  exchanges, including the one of 369.8 ms. In both runs, exactly one exchange exceeds 40 ms: here, Ed25519
+  number 81915 with 47.5 ms.
+- **CPU state:** `cpu/cpu-<host>.log` covers RSA-2048 only, as each configuration overwrote the log of the previous
+  one; this is fixed in `testbed.py` (one file per configuration). During RSA-2048, all five Raspberry Pi report
+  throttling `0x0` at 43 to 51 °C. Their `ondemand` governor varied the clock between 1.5 and 2.4 GHz (the passive
+  entity between 1.5 and 1.6 GHz), mostly at about 1.7 GHz.

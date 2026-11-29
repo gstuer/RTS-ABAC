@@ -28,7 +28,7 @@ def run(tb, dry):
             for index in range(2):
                 tb.rtt("%s_warmup%d" % (label, index + 1), warmup, per_exchange=per_exchange)
             result = tb.rtt(label, readings, per_exchange=per_exchange)
-            tb.cpu_sampler_stop()
+            tb.cpu_sampler_stop(label)
             values = result["roundTripTimes"]
             row = dict(configuration=name, exchanges=len(values), lost=result["lost"], mean=result["mean"],
                        median=result["median"], deviation=result["standardDeviation"], min=result["min"],
