@@ -1,0 +1,14 @@
+{
+  "attributes": [
+    {
+      "name": "intruded",
+      "type": "LongAttribute",
+      "validity": "PT5S",
+      "refresh": "PT1S",
+      "source": {
+        "type": "constant",
+        "value": "0"
+      }
+    }
+  ]
+}

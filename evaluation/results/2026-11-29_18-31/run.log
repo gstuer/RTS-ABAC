@@ -1,0 +1,8 @@
+18:31:48 === campaign 2026-11-29_18-31 full -> /home/gstuer/repositories/github/RTS-ABAC/evaluation/results/2026-11-29_18-31
+18:31:49 host 60 : up 0 inactive 104G
+18:31:51 host 61 : up 0 inactive 104G
+18:31:53 host 64 : up 0 failed 52G
+18:32:30 environment recorded in environment.txt
+18:32:30 === experiment D started
+19:26:23 === experiment D finished after 53.9 min, exit code 0
+19:26:47 === campaign done

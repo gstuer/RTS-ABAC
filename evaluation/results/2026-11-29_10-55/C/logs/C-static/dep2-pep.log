@@ -1,0 +1,293 @@
+1795963585.017 IP/PEP - Intrusion Prevention & Policy Enforcement Point
+1795963585.099 WARNING: A restricted method in java.lang.System has been called
+1795963585.099 WARNING: java.lang.System::load has been called by com.sun.jna.Native in an unnamed module (file:/home/pi/pep.
+1795963585.099 WARNING: Use --enable-native-access=ALL-UNNAMED to avoid a warning for callers in this module
+1795963585.099 WARNING: Restricted methods will be blocked in a future release unless native access is enabled
+1795963585.221 Supervisory Mode: eth0 <-> eth1
+1795963585.221 Decision Verification: incoming none, outgoing none
+1795963585.240 Idle Flow Timeout: 300000 ms
+1795963594.508 Error occurred in pcap_sendpacket(): send: Message too long
+1795963597.598 Error occurred in pcap_sendpacket(): send: Message too long
+1795963597.646 Error occurred in pcap_sendpacket(): send: Message too long
+1795963603.969 Error occurred in pcap_sendpacket(): send: Message too long
+1795963604.194 Error occurred in pcap_sendpacket(): send: Message too long
+1795963605.573 Error occurred in pcap_sendpacket(): send: Message too long
+1795963605.594 Error occurred in pcap_sendpacket(): send: Message too long
+1795963606.990 Error occurred in pcap_sendpacket(): send: Message too long
+1795963606.995 Error occurred in pcap_sendpacket(): send: Message too long
+1795963607.236 Error occurred in pcap_sendpacket(): send: Message too long
+1795963607.248 Error occurred in pcap_sendpacket(): send: Message too long
+1795963608.776 Error occurred in pcap_sendpacket(): send: Message too long
+1795963609.002 Error occurred in pcap_sendpacket(): send: Message too long
+1795963610.459 Error occurred in pcap_sendpacket(): send: Message too long
+1795963610.500 Error occurred in pcap_sendpacket(): send: Message too long
+1795963617.448 Error occurred in pcap_sendpacket(): send: Message too long
+1795963617.471 Error occurred in pcap_sendpacket(): send: Message too long
+1795963620.270 [Request] Key exchange request sent to 192.168.0.64.
+1795963620.270 [Request] Key exchange request sent to 192.168.0.60.
+1795963620.291 [AC] Session initialization of 1 decisions processed: 1 incoming, 0 outgoing flows cached.
+1795963620.305 [Request] Access request sent to 192.168.0.64.
+1795963620.316 [AC] Session initialization of 1 decisions processed: 1 incoming, 1 outgoing flows cached.
+1795963623.000 [AC] Session initialization of 1 decisions processed: 2 incoming, 1 outgoing flows cached.
+1795963623.005 [Request] Access request sent to 192.168.0.64.
+1795963623.015 [AC] Session initialization of 1 decisions processed: 2 incoming, 2 outgoing flows cached.
+1795963623.034 [AC] Session initialization of 1 decisions processed: 3 incoming, 2 outgoing flows cached.
+1795963623.034 [Request] Access request sent to 192.168.0.64.
+1795963623.039 [AC] Session initialization of 1 decisions processed: 3 incoming, 3 outgoing flows cached.
+1795963689.757 Error occurred in pcap_sendpacket(): send: Message too long
+1795963689.796 Error occurred in pcap_sendpacket(): send: Message too long
+1795963694.841 [AC] Session initialization of 1 decisions processed: 4 incoming, 3 outgoing flows cached.
+1795963694.842 [Request] Access request sent to 192.168.0.64.
+1795963694.846 [AC] Session initialization of 1 decisions processed: 4 incoming, 4 outgoing flows cached.
+1795963694.855 [AC] Session initialization of 1 decisions processed: 5 incoming, 4 outgoing flows cached.
+1795963694.856 [Request] Access request sent to 192.168.0.64.
+1795963694.860 [AC] Session initialization of 1 decisions processed: 5 incoming, 5 outgoing flows cached.
+1795963761.096 Error occurred in pcap_sendpacket(): send: Message too long
+1795963761.118 Error occurred in pcap_sendpacket(): send: Message too long
+1795963766.419 [AC] Session initialization of 1 decisions processed: 6 incoming, 5 outgoing flows cached.
+1795963766.420 [Request] Access request sent to 192.168.0.64.
+1795963766.423 [AC] Session initialization of 1 decisions processed: 6 incoming, 6 outgoing flows cached.
+1795963766.432 [AC] Session initialization of 1 decisions processed: 7 incoming, 6 outgoing flows cached.
+1795963766.432 [Request] Access request sent to 192.168.0.64.
+1795963766.436 [AC] Session initialization of 1 decisions processed: 7 incoming, 7 outgoing flows cached.
+1795963832.796 Error occurred in pcap_sendpacket(): send: Message too long
+1795963832.833 Error occurred in pcap_sendpacket(): send: Message too long
+1795963838.096 [AC] Session initialization of 1 decisions processed: 8 incoming, 7 outgoing flows cached.
+1795963838.097 [Request] Access request sent to 192.168.0.64.
+1795963838.101 [AC] Session initialization of 1 decisions processed: 8 incoming, 8 outgoing flows cached.
+1795963838.111 [AC] Session initialization of 1 decisions processed: 9 incoming, 8 outgoing flows cached.
+1795963838.111 [Request] Access request sent to 192.168.0.64.
+1795963838.115 [AC] Session initialization of 1 decisions processed: 9 incoming, 9 outgoing flows cached.
+1795963904.149 Error occurred in pcap_sendpacket(): send: Message too long
+1795963904.171 Error occurred in pcap_sendpacket(): send: Message too long
+1795963910.515 [AC] Session initialization of 1 decisions processed: 10 incoming, 9 outgoing flows cached.
+1795963910.516 [Request] Access request sent to 192.168.0.64.
+1795963910.520 [AC] Session initialization of 1 decisions processed: 10 incoming, 10 outgoing flows cached.
+1795963910.527 [AC] Session initialization of 1 decisions processed: 11 incoming, 10 outgoing flows cached.
+1795963910.527 [Request] Access request sent to 192.168.0.64.
+1795963910.532 [AC] Session initialization of 1 decisions processed: 11 incoming, 11 outgoing flows cached.
+1795963976.782 Error occurred in pcap_sendpacket(): send: Message too long
+1795963976.804 Error occurred in pcap_sendpacket(): send: Message too long
+1795963981.786 [AC] Session initialization of 1 decisions processed: 12 incoming, 11 outgoing flows cached.
+1795963981.787 [Request] Access request sent to 192.168.0.64.
+1795963981.790 [AC] Session initialization of 1 decisions processed: 12 incoming, 12 outgoing flows cached.
+1795963981.796 [AC] Session initialization of 1 decisions processed: 13 incoming, 12 outgoing flows cached.
+1795963981.797 [Request] Access request sent to 192.168.0.64.
+1795963981.800 [AC] Session initialization of 1 decisions processed: 13 incoming, 13 outgoing flows cached.
+1795964047.981 Error occurred in pcap_sendpacket(): send: Message too long
+1795964048.004 Error occurred in pcap_sendpacket(): send: Message too long
+1795964053.490 [AC] Session initialization of 1 decisions processed: 14 incoming, 13 outgoing flows cached.
+1795964053.491 [Request] Access request sent to 192.168.0.64.
+1795964053.493 [AC] Session initialization of 1 decisions processed: 14 incoming, 14 outgoing flows cached.
+1795964053.500 [AC] Session initialization of 1 decisions processed: 15 incoming, 14 outgoing flows cached.
+1795964053.501 [Request] Access request sent to 192.168.0.64.
+1795964053.505 [AC] Session initialization of 1 decisions processed: 15 incoming, 15 outgoing flows cached.
+1795964120.025 Error occurred in pcap_sendpacket(): send: Message too long
+1795964120.047 Error occurred in pcap_sendpacket(): send: Message too long
+1795964126.456 [AC] Session initialization of 1 decisions processed: 16 incoming, 15 outgoing flows cached.
+1795964126.457 [Request] Access request sent to 192.168.0.64.
+1795964126.461 [AC] Session initialization of 1 decisions processed: 16 incoming, 16 outgoing flows cached.
+1795964126.470 [AC] Session initialization of 1 decisions processed: 17 incoming, 16 outgoing flows cached.
+1795964126.471 [Request] Access request sent to 192.168.0.64.
+1795964126.474 [AC] Session initialization of 1 decisions processed: 17 incoming, 17 outgoing flows cached.
+1795964192.546 Error occurred in pcap_sendpacket(): send: Message too long
+1795964192.569 Error occurred in pcap_sendpacket(): send: Message too long
+1795964197.867 [AC] Session initialization of 1 decisions processed: 18 incoming, 17 outgoing flows cached.
+1795964197.867 [Request] Access request sent to 192.168.0.64.
+1795964197.870 [AC] Session initialization of 1 decisions processed: 18 incoming, 18 outgoing flows cached.
+1795964197.876 [AC] Session initialization of 1 decisions processed: 19 incoming, 18 outgoing flows cached.
+1795964197.876 [Request] Access request sent to 192.168.0.64.
+1795964197.883 [AC] Session initialization of 1 decisions processed: 19 incoming, 19 outgoing flows cached.
+1795964263.844 Error occurred in pcap_sendpacket(): send: Message too long
+1795964264.065 Error occurred in pcap_sendpacket(): send: Message too long
+1795964270.095 [AC] Session initialization of 1 decisions processed: 20 incoming, 19 outgoing flows cached.
+1795964270.095 [Request] Access request sent to 192.168.0.64.
+1795964270.098 [AC] Session initialization of 1 decisions processed: 20 incoming, 20 outgoing flows cached.
+1795964270.104 [AC] Session initialization of 1 decisions processed: 21 incoming, 20 outgoing flows cached.
+1795964270.104 [Request] Access request sent to 192.168.0.64.
+1795964270.108 [AC] Session initialization of 1 decisions processed: 21 incoming, 21 outgoing flows cached.
+1795964336.764 Error occurred in pcap_sendpacket(): send: Message too long
+1795964336.788 Error occurred in pcap_sendpacket(): send: Message too long
+1795964343.119 [AC] Session initialization of 1 decisions processed: 22 incoming, 21 outgoing flows cached.
+1795964343.119 [Request] Access request sent to 192.168.0.64.
+1795964343.122 [AC] Session initialization of 1 decisions processed: 22 incoming, 22 outgoing flows cached.
+1795964343.128 [AC] Session initialization of 1 decisions processed: 23 incoming, 22 outgoing flows cached.
+1795964343.129 [Request] Access request sent to 192.168.0.64.
+1795964343.131 [AC] Session initialization of 1 decisions processed: 23 incoming, 23 outgoing flows cached.
+1795964409.779 Error occurred in pcap_sendpacket(): send: Message too long
+1795964409.801 Error occurred in pcap_sendpacket(): send: Message too long
+1795964414.992 [AC] Session initialization of 1 decisions processed: 24 incoming, 23 outgoing flows cached.
+1795964414.993 [Request] Access request sent to 192.168.0.64.
+1795964414.995 [AC] Session initialization of 1 decisions processed: 24 incoming, 24 outgoing flows cached.
+1795964415.001 [AC] Session initialization of 1 decisions processed: 25 incoming, 24 outgoing flows cached.
+1795964415.001 [Request] Access request sent to 192.168.0.64.
+1795964415.004 [AC] Session initialization of 1 decisions processed: 25 incoming, 25 outgoing flows cached.
+1795964480.968 Error occurred in pcap_sendpacket(): send: Message too long
+1795964480.990 Error occurred in pcap_sendpacket(): send: Message too long
+1795964487.324 [AC] Session initialization of 1 decisions processed: 26 incoming, 25 outgoing flows cached.
+1795964487.325 [Request] Access request sent to 192.168.0.64.
+1795964487.328 [AC] Session initialization of 1 decisions processed: 26 incoming, 26 outgoing flows cached.
+1795964487.334 [AC] Session initialization of 1 decisions processed: 27 incoming, 26 outgoing flows cached.
+1795964487.335 [Request] Access request sent to 192.168.0.64.
+1795964487.338 [AC] Session initialization of 1 decisions processed: 27 incoming, 27 outgoing flows cached.
+1795964553.672 Error occurred in pcap_sendpacket(): send: Message too long
+1795964553.695 Error occurred in pcap_sendpacket(): send: Message too long
+1795964558.912 [AC] Session initialization of 1 decisions processed: 28 incoming, 27 outgoing flows cached.
+1795964558.912 [Request] Access request sent to 192.168.0.64.
+1795964558.915 [AC] Session initialization of 1 decisions processed: 28 incoming, 28 outgoing flows cached.
+1795964558.921 [AC] Session initialization of 1 decisions processed: 29 incoming, 28 outgoing flows cached.
+1795964558.922 [Request] Access request sent to 192.168.0.64.
+1795964558.925 [AC] Session initialization of 1 decisions processed: 29 incoming, 29 outgoing flows cached.
+1795964624.963 Error occurred in pcap_sendpacket(): send: Message too long
+1795964624.997 Error occurred in pcap_sendpacket(): send: Message too long
+1795964630.392 [AC] Session initialization of 1 decisions processed: 30 incoming, 29 outgoing flows cached.
+1795964630.393 [Request] Access request sent to 192.168.0.64.
+1795964630.395 [AC] Session initialization of 1 decisions processed: 30 incoming, 30 outgoing flows cached.
+1795964630.406 [AC] Session initialization of 1 decisions processed: 31 incoming, 30 outgoing flows cached.
+1795964630.406 [Request] Access request sent to 192.168.0.64.
+1795964630.409 [AC] Session initialization of 1 decisions processed: 31 incoming, 31 outgoing flows cached.
+1795964697.038 Error occurred in pcap_sendpacket(): send: Message too long
+1795964697.079 Error occurred in pcap_sendpacket(): send: Message too long
+1795964702.429 [AC] Session initialization of 1 decisions processed: 32 incoming, 31 outgoing flows cached.
+1795964702.432 [Request] Access request sent to 192.168.0.64.
+1795964702.439 [AC] Session initialization of 1 decisions processed: 32 incoming, 32 outgoing flows cached.
+1795964702.448 [AC] Session initialization of 1 decisions processed: 33 incoming, 32 outgoing flows cached.
+1795964702.449 [Request] Access request sent to 192.168.0.64.
+1795964702.451 [AC] Session initialization of 1 decisions processed: 33 incoming, 33 outgoing flows cached.
+1795964768.988 Error occurred in pcap_sendpacket(): send: Message too long
+1795964769.022 Error occurred in pcap_sendpacket(): send: Message too long
+1795964774.387 [AC] Session initialization of 1 decisions processed: 34 incoming, 33 outgoing flows cached.
+1795964774.389 [Request] Access request sent to 192.168.0.64.
+1795964774.390 [AC] Session initialization of 1 decisions processed: 34 incoming, 34 outgoing flows cached.
+1795964774.396 [AC] Session initialization of 1 decisions processed: 35 incoming, 34 outgoing flows cached.
+1795964774.397 [Request] Access request sent to 192.168.0.64.
+1795964774.399 [AC] Session initialization of 1 decisions processed: 35 incoming, 35 outgoing flows cached.
+1795964890.074 Error occurred in pcap_sendpacket(): send: Message too long
+1795964890.104 Error occurred in pcap_sendpacket(): send: Message too long
+1795964895.215 [AC] Session initialization of 1 decisions processed: 36 incoming, 35 outgoing flows cached.
+1795964895.217 [Request] Access request sent to 192.168.0.64.
+1795964895.219 [AC] Session initialization of 1 decisions processed: 36 incoming, 36 outgoing flows cached.
+1795964895.225 [AC] Session initialization of 1 decisions processed: 37 incoming, 36 outgoing flows cached.
+1795964895.225 [Request] Access request sent to 192.168.0.64.
+1795964895.228 [AC] Session initialization of 1 decisions processed: 37 incoming, 37 outgoing flows cached.
+1795964992.104 Error occurred in pcap_sendpacket(): send: Message too long
+1795964992.125 Error occurred in pcap_sendpacket(): send: Message too long
+1795964997.385 [AC] Session initialization of 1 decisions processed: 38 incoming, 37 outgoing flows cached.
+1795964997.385 [Request] Access request sent to 192.168.0.64.
+1795964997.386 [AC] Session initialization of 1 decisions processed: 38 incoming, 38 outgoing flows cached.
+1795964997.392 [AC] Session initialization of 1 decisions processed: 39 incoming, 38 outgoing flows cached.
+1795964997.393 [Request] Access request sent to 192.168.0.64.
+1795964997.396 [AC] Session initialization of 1 decisions processed: 39 incoming, 39 outgoing flows cached.
+1795965063.944 Error occurred in pcap_sendpacket(): send: Message too long
+1795965063.967 Error occurred in pcap_sendpacket(): send: Message too long
+1795965069.343 [AC] Session initialization of 1 decisions processed: 40 incoming, 39 outgoing flows cached.
+1795965069.344 [Request] Access request sent to 192.168.0.64.
+1795965069.347 [AC] Session initialization of 1 decisions processed: 40 incoming, 40 outgoing flows cached.
+1795965069.354 [AC] Session initialization of 1 decisions processed: 41 incoming, 40 outgoing flows cached.
+1795965069.355 [Request] Access request sent to 192.168.0.64.
+1795965069.357 [AC] Session initialization of 1 decisions processed: 41 incoming, 41 outgoing flows cached.
+1795965135.237 Error occurred in pcap_sendpacket(): send: Message too long
+1795965135.271 Error occurred in pcap_sendpacket(): send: Message too long
+1795965140.542 [AC] Session initialization of 1 decisions processed: 42 incoming, 41 outgoing flows cached.
+1795965140.543 [Request] Access request sent to 192.168.0.64.
+1795965140.546 [AC] Session initialization of 1 decisions processed: 42 incoming, 42 outgoing flows cached.
+1795965140.554 [AC] Session initialization of 1 decisions processed: 43 incoming, 42 outgoing flows cached.
+1795965140.554 [Request] Access request sent to 192.168.0.64.
+1795965140.558 [AC] Session initialization of 1 decisions processed: 43 incoming, 43 outgoing flows cached.
+1795965206.731 Error occurred in pcap_sendpacket(): send: Message too long
+1795965206.762 Error occurred in pcap_sendpacket(): send: Message too long
+1795965212.207 [AC] Session initialization of 1 decisions processed: 44 incoming, 43 outgoing flows cached.
+1795965212.208 [Request] Access request sent to 192.168.0.64.
+1795965212.210 [AC] Session initialization of 1 decisions processed: 44 incoming, 44 outgoing flows cached.
+1795965212.215 [AC] Session initialization of 1 decisions processed: 45 incoming, 44 outgoing flows cached.
+1795965212.217 [Request] Access request sent to 192.168.0.64.
+1795965212.218 [AC] Session initialization of 1 decisions processed: 45 incoming, 45 outgoing flows cached.
+1795965279.064 Error occurred in pcap_sendpacket(): send: Message too long
+1795965279.087 Error occurred in pcap_sendpacket(): send: Message too long
+1795965284.554 [AC] Session initialization of 1 decisions processed: 46 incoming, 45 outgoing flows cached.
+1795965284.555 [Request] Access request sent to 192.168.0.64.
+1795965284.557 [AC] Session initialization of 1 decisions processed: 46 incoming, 46 outgoing flows cached.
+1795965284.563 [AC] Session initialization of 1 decisions processed: 47 incoming, 46 outgoing flows cached.
+1795965284.564 [Request] Access request sent to 192.168.0.64.
+1795965284.566 [AC] Session initialization of 1 decisions processed: 47 incoming, 47 outgoing flows cached.
+1795965351.010 Error occurred in pcap_sendpacket(): send: Message too long
+1795965351.231 Error occurred in pcap_sendpacket(): send: Message too long
+1795965357.639 [AC] Session initialization of 1 decisions processed: 48 incoming, 47 outgoing flows cached.
+1795965357.639 [Request] Access request sent to 192.168.0.64.
+1795965357.642 [AC] Session initialization of 1 decisions processed: 48 incoming, 48 outgoing flows cached.
+1795965357.649 [AC] Session initialization of 1 decisions processed: 49 incoming, 48 outgoing flows cached.
+1795965357.650 [Request] Access request sent to 192.168.0.64.
+1795965357.652 [AC] Session initialization of 1 decisions processed: 49 incoming, 49 outgoing flows cached.
+1795965424.123 Error occurred in pcap_sendpacket(): send: Message too long
+1795965424.165 Error occurred in pcap_sendpacket(): send: Message too long
+1795965430.641 [AC] Session initialization of 1 decisions processed: 50 incoming, 49 outgoing flows cached.
+1795965430.641 [Request] Access request sent to 192.168.0.64.
+1795965430.644 [AC] Session initialization of 1 decisions processed: 50 incoming, 50 outgoing flows cached.
+1795965430.649 [AC] Session initialization of 1 decisions processed: 51 incoming, 50 outgoing flows cached.
+1795965430.650 [Request] Access request sent to 192.168.0.64.
+1795965430.652 [AC] Session initialization of 1 decisions processed: 51 incoming, 51 outgoing flows cached.
+1795965496.939 Error occurred in pcap_sendpacket(): send: Message too long
+1795965496.969 Error occurred in pcap_sendpacket(): send: Message too long
+1795965502.383 [AC] Session initialization of 1 decisions processed: 52 incoming, 51 outgoing flows cached.
+1795965502.384 [Request] Access request sent to 192.168.0.64.
+1795965502.387 [AC] Session initialization of 1 decisions processed: 52 incoming, 52 outgoing flows cached.
+1795965502.392 [AC] Session initialization of 1 decisions processed: 53 incoming, 52 outgoing flows cached.
+1795965502.393 [Request] Access request sent to 192.168.0.64.
+1795965502.395 [AC] Session initialization of 1 decisions processed: 53 incoming, 53 outgoing flows cached.
+1795965568.971 Error occurred in pcap_sendpacket(): send: Message too long
+1795965569.012 Error occurred in pcap_sendpacket(): send: Message too long
+1795965574.347 [AC] Session initialization of 1 decisions processed: 54 incoming, 53 outgoing flows cached.
+1795965574.348 [Request] Access request sent to 192.168.0.64.
+1795965574.350 [AC] Session initialization of 1 decisions processed: 54 incoming, 54 outgoing flows cached.
+1795965574.355 [AC] Session initialization of 1 decisions processed: 55 incoming, 54 outgoing flows cached.
+1795965574.356 [Request] Access request sent to 192.168.0.64.
+1795965574.358 [AC] Session initialization of 1 decisions processed: 55 incoming, 55 outgoing flows cached.
+1795965640.749 Error occurred in pcap_sendpacket(): send: Message too long
+1795965640.787 Error occurred in pcap_sendpacket(): send: Message too long
+1795965646.035 [AC] Session initialization of 1 decisions processed: 56 incoming, 55 outgoing flows cached.
+1795965646.037 [Request] Access request sent to 192.168.0.64.
+1795965646.039 [AC] Session initialization of 1 decisions processed: 56 incoming, 56 outgoing flows cached.
+1795965646.044 [AC] Session initialization of 1 decisions processed: 57 incoming, 56 outgoing flows cached.
+1795965646.045 [Request] Access request sent to 192.168.0.64.
+1795965646.047 [AC] Session initialization of 1 decisions processed: 57 incoming, 57 outgoing flows cached.
+1795965712.603 Error occurred in pcap_sendpacket(): send: Message too long
+1795965712.625 Error occurred in pcap_sendpacket(): send: Message too long
+1795965719.036 [AC] Session initialization of 1 decisions processed: 58 incoming, 57 outgoing flows cached.
+1795965719.037 [Request] Access request sent to 192.168.0.64.
+1795965719.039 [AC] Session initialization of 1 decisions processed: 58 incoming, 58 outgoing flows cached.
+1795965719.045 [AC] Session initialization of 1 decisions processed: 59 incoming, 58 outgoing flows cached.
+1795965719.046 [Request] Access request sent to 192.168.0.64.
+1795965719.048 [AC] Session initialization of 1 decisions processed: 59 incoming, 59 outgoing flows cached.
+1795965785.489 Error occurred in pcap_sendpacket(): send: Message too long
+1795965785.512 Error occurred in pcap_sendpacket(): send: Message too long
+1795965790.898 [AC] Session initialization of 1 decisions processed: 60 incoming, 59 outgoing flows cached.
+1795965790.899 [Request] Access request sent to 192.168.0.64.
+1795965790.901 [AC] Session initialization of 1 decisions processed: 60 incoming, 60 outgoing flows cached.
+1795965790.909 [AC] Session initialization of 1 decisions processed: 61 incoming, 60 outgoing flows cached.
+1795965790.910 [Request] Access request sent to 192.168.0.64.
+1795965790.912 [AC] Session initialization of 1 decisions processed: 61 incoming, 61 outgoing flows cached.
+1795965857.203 Error occurred in pcap_sendpacket(): send: Message too long
+1795965857.225 Error occurred in pcap_sendpacket(): send: Message too long
+1795965862.509 [AC] Session initialization of 1 decisions processed: 62 incoming, 61 outgoing flows cached.
+1795965862.510 [Request] Access request sent to 192.168.0.64.
+1795965862.513 [AC] Session initialization of 1 decisions processed: 62 incoming, 62 outgoing flows cached.
+1795965862.518 [AC] Session initialization of 1 decisions processed: 63 incoming, 62 outgoing flows cached.
+1795965862.519 [Request] Access request sent to 192.168.0.64.
+1795965862.522 [AC] Session initialization of 1 decisions processed: 63 incoming, 63 outgoing flows cached.
+1795965929.174 Error occurred in pcap_sendpacket(): send: Message too long
+1795965929.196 Error occurred in pcap_sendpacket(): send: Message too long
+1795965934.388 [AC] Session initialization of 1 decisions processed: 64 incoming, 63 outgoing flows cached.
+1795965934.389 [Request] Access request sent to 192.168.0.64.
+1795965934.402 [AC] Session initialization of 1 decisions processed: 64 incoming, 64 outgoing flows cached.
+1795965934.409 [AC] Session initialization of 1 decisions processed: 65 incoming, 64 outgoing flows cached.
+1795965934.410 [Request] Access request sent to 192.168.0.64.
+1795965934.412 [AC] Session initialization of 1 decisions processed: 65 incoming, 65 outgoing flows cached.
+1795966000.852 Error occurred in pcap_sendpacket(): send: Message too long
+1795966000.884 Error occurred in pcap_sendpacket(): send: Message too long
+1795966007.485 [AC] Session initialization of 1 decisions processed: 66 incoming, 65 outgoing flows cached.
+1795966007.486 [Request] Access request sent to 192.168.0.64.
+1795966007.489 [AC] Session initialization of 1 decisions processed: 66 incoming, 66 outgoing flows cached.
+1795966007.494 [AC] Session initialization of 1 decisions processed: 67 incoming, 66 outgoing flows cached.
+1795966007.495 [Request] Access request sent to 192.168.0.64.
+1795966007.497 [AC] Session initialization of 1 decisions processed: 67 incoming, 67 outgoing flows cached.
+1795966074.216 Error occurred in pcap_sendpacket(): send: Message too long

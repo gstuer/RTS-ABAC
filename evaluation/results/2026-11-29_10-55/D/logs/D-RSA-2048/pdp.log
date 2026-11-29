@@ -1,0 +1,19 @@
+1795947724.826 PDP - Policy Decision Point
+1795947725.647 [Request] Key exchange request sent to 192.168.0.67.
+1795947725.703 [PDP] Complete policy exchange applied: 2 created or modified, 0 removed, 2 policies in total.
+1795947772.911 [Request] Key exchange request sent to 192.168.0.60.
+1795947772.975 [PDP] Grant: /192.168.0.60 -> [/192.168.0.61]. (took 67256 µs)
+1795947773.114 [Request] Key exchange request sent to 192.168.0.61.
+1795947773.136 [PDP] Grant: /192.168.0.61 -> [/192.168.0.60]. (took 26594 µs)
+1795947943.758 [PDP] Deny: /192.168.0.60. (took 5448 µs)
+1795948003.594 [PDP] Deny: /192.168.0.60. (took 5230 µs)
+1795948063.446 [PDP] Deny: /192.168.0.60. (took 5110 µs)
+1795948121.770 [PDP] Deny: /192.168.0.61. (took 5086 µs)
+1795948123.287 [PDP] Deny: /192.168.0.60. (took 5094 µs)
+1795948181.536 [PDP] Deny: /192.168.0.61. (took 5000 µs)
+1795948183.131 [PDP] Deny: /192.168.0.60. (took 5180 µs)
+1795948241.287 [PDP] Deny: /192.168.0.61. (took 5298 µs)
+1795948242.965 [PDP] Deny: /192.168.0.60. (took 5096 µs)
+1795948301.043 [PDP] Deny: /192.168.0.61. (took 5154 µs)
+1795948360.768 [PDP] Deny: /192.168.0.61. (took 5138 µs)
+1795948420.508 [PDP] Deny: /192.168.0.61. (took 5138 µs)

@@ -1,0 +1,18 @@
+$ git log -1 --format=%H %s
+dcda38a6bfc356f0f62a58cb79643b4a7f140382 Adapt experiments to use performance CPU governor
+
+$ git status --short
+ M evaluation/experiments/campaign.out
+?? evaluation/results/2026-11-29_10-55/
+?? evaluation/results/2026-11-29_18-31/
+
+$ git diff --stat
+ evaluation/experiments/campaign.out | 28 ++++++++++++++--------------
+ 1 file changed, 14 insertions(+), 14 deletions(-)
+
+CPU frequency governor of all Raspberry Pi during the measurements: performance
+pep.jar df5338b34791943309c1ddb2ec9a9c23 on 192.168.0.60: deployed
+pep.jar df5338b34791943309c1ddb2ec9a9c23 on 192.168.0.61: deployed
+pdp.jar 55f1c19675eaeb418c61b530c403bd4f on 192.168.0.64: deployed
+pasp.jar 85774fc2fe1f190f0c43d4a41e1ae995 on 192.168.0.64: deployed
+aasp.jar 8c7ff0f0e4fc31fc728097730fbb11f6 on 192.168.0.64: deployed

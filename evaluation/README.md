@@ -187,7 +187,7 @@ failure. Remarks:
 Repetition of B after raising the bound of renewed flows of a DEP from 1024 to 16384 (uncommitted change of
 `AuthorizationManager`, see `environment.diff`; the other jars were rebuilt from the same revision). Duration
 35.8 min, no failures. The generated flows are requested once each (`pdp_requests` of 4000 and 5000 for n = 5000 and
-10000), and both DEPs cache all n flows. These are the results of B in the manuscript.
+10000), and both DEPs cache all n flows. Superseded by `2026-11-29_10-55/B`, which runs with a fixed clock.
 
 ### `results/2026-11-29_08-39/`: experiment D
 
@@ -203,3 +203,28 @@ Medians and 99th percentiles agree with `2026-11-28_22-33/D` within 0.05 ms; all
   one; this is fixed in `testbed.py` (one file per configuration). During RSA-2048, all five Raspberry Pi report
   throttling `0x0` at 43 to 51 °C. Their `ondemand` governor varied the clock between 1.5 and 2.4 GHz (the passive
   entity between 1.5 and 1.6 GHz), mostly at about 1.7 GHz.
+
+### `results/2026-11-29_10-55/`: experiments D, B, A, C with the `performance` governor
+
+Revision `dcda38a`; the only uncommitted change is `experiments/campaign.out`, the log of the earlier campaign, which
+this campaign overwrote at its start (`environment.diff`). All five Raspberry Pi run at a fixed 2.4 GHz
+(`Testbed.set_governor`, confirmed by `D/cpu/`, throttling `0x0` throughout). Duration 7.5 h, all experiments
+completed without failure. The results of B, A, and C in the manuscript are from this campaign. Remarks:
+
+- **D:** superseded by `2026-11-29_18-31/D`. Medians and means agree with it within 0.05 ms, but single exchanges are
+  delayed in all configurations except None, e.g. HMAC number 69057 by 6.10 ms and NoOp number 19528 by 25.2 ms.
+- **B:** three exchanges exceed 6 ms, one at k = 1 (23.0 ms) and two at n = 250 (at most 39.8 ms); all other exchanges
+  are within 6 ms.
+- **C:** at 4000 and 4800 frames/s, 4 of the 20 runs with RTS-ABAC and 2 of the 10 forwarding runs lose a burst of 34 to
+  483 frames, most of them together with a single concurrent exchange of 22 to 36 ms; the losses do not depend on the
+  rate (the forwarding baseline sustains 40600 frames/s), i.e. they result from sporadic stalls in the testbed whose
+  cause is not identified. The forwarding ladder reached the cap of the runner (`CAP = 40000`, last step 40600), so
+  that its maximum is at least 40600 frames/s.
+
+### `results/2026-11-29_18-31/`: experiment D with the `performance` governor
+
+Repetition of D with revision `dcda38a` (same uncommitted `campaign.out` as above). Duration 53.9 min, no failures,
+no exchange lost, 2.4 GHz and throttling `0x0` on all five Raspberry Pi throughout. All HMAC exchanges are within 6 ms
+(maximum 5.66 ms), all exchanges of all configurations within 40 ms (maximum RSA-2048, 36.0 ms). These are the
+results of D in the manuscript. Over the 1.9 million exchanges of this D and of `2026-11-29_10-55/B`, 24 exchanges are
+delayed by more than 3 ms beyond the median of their run, three of them by more than 20 ms.

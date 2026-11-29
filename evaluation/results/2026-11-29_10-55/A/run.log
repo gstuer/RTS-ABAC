@@ -1,0 +1,27 @@
+12:13:57 governor of 60 set to performance | frequency(0)=2400037120
+12:13:58 governor of 61 set to performance | frequency(0)=2400027136
+12:14:00 governor of 62 set to performance | frequency(0)=2400033792
+12:14:02 governor of 63 set to performance | frequency(0)=2400033792
+12:14:03 governor of 64 set to performance | frequency(0)=2400027136
+12:14:18 started A-none | DEP 1: RR 99 cores 1-3 | PDP: PDP] Complete policy exchange applied: 2 created or modified, 0 removed, 2 policies in total.
+12:15:09 PDP warm-up: Sent 10000 datagrams to 10000 ports of 192.168.0.63 in 50.0 s.
+12:40:36 {"policies": "static", "verification": "none", "exchanges": 500, "lost": 0, "steady_median_ms": 1.066962, "overhead_median_ms": 2.2111840000000003, "overhead_p99_ms": 3.103739, "pdp_service_median_us": 345, "pdp_requests": 2329, "verifier_service_median_us": null, "verifier_requests": 0, "access_requests": [501, 501], "discarded": [0, 0]}
+13:06:02 {"policies": "dynamic", "verification": "none", "exchanges": 500, "lost": 0, "steady_median_ms": 0.871592, "overhead_median_ms": 2.140573, "overhead_p99_ms": 2.806183, "pdp_service_median_us": 323, "pdp_requests": 3555, "verifier_service_median_us": null, "verifier_requests": 0, "access_requests": [500, 500], "discarded": [0, 0]}
+13:07:18 started A-sender | DEP 1: RR 99 cores 1-3 | PDP: PDP] Complete policy exchange applied: 2 created or modified, 0 removed, 2 policies in total.
+13:08:09 PDP warm-up: Sent 10000 datagrams to 10000 ports of 192.168.0.63 in 50.0 s.
+13:33:38 {"policies": "static", "verification": "sender", "exchanges": 500, "lost": 0, "steady_median_ms": 1.0062685, "overhead_median_ms": 4.3470245, "overhead_p99_ms": 5.2580795, "pdp_service_median_us": 388, "pdp_requests": 3051, "verifier_service_median_us": 444, "verifier_requests": 3347, "access_requests": [501, 501], "discarded": [1, 1]}
+13:59:05 {"policies": "dynamic", "verification": "sender", "exchanges": 500, "lost": 0, "steady_median_ms": 0.8709445, "overhead_median_ms": 4.1422395, "overhead_p99_ms": 5.3418975, "pdp_service_median_us": 354, "pdp_requests": 2849, "verifier_service_median_us": 428, "verifier_requests": 2849, "access_requests": [500, 500], "discarded": [0, 0]}
+14:00:21 started A-receiver | DEP 1: RR 99 cores 1-3 | PDP: PDP] Complete policy exchange applied: 2 created or modified, 0 removed, 2 policies in total.
+14:01:13 PDP warm-up: Sent 10000 datagrams to 10000 ports of 192.168.0.63 in 50.0 s.
+14:26:40 {"policies": "static", "verification": "receiver", "exchanges": 500, "lost": 0, "steady_median_ms": 0.9932300000000001, "overhead_median_ms": 3.673061, "overhead_p99_ms": 4.568768, "pdp_service_median_us": 363, "pdp_requests": 2349, "verifier_service_median_us": 416, "verifier_requests": 2436, "access_requests": [501, 500], "discarded": [1, 0]}
+14:52:08 {"policies": "dynamic", "verification": "receiver", "exchanges": 500, "lost": 0, "steady_median_ms": 0.871308, "overhead_median_ms": 3.593394, "overhead_p99_ms": 4.627791, "pdp_service_median_us": 356, "pdp_requests": 2994, "verifier_service_median_us": 433, "verifier_requests": 2880, "access_requests": [500, 501], "discarded": [0, 1]}
+14:53:24 started A-both | DEP 1: RR 99 cores 1-3 | PDP: PDP] Complete policy exchange applied: 2 created or modified, 0 removed, 2 policies in total.
+14:54:16 PDP warm-up: Sent 10000 datagrams to 10000 ports of 192.168.0.63 in 50.0 s.
+15:19:44 {"policies": "static", "verification": "both", "exchanges": 500, "lost": 0, "steady_median_ms": 0.885653, "overhead_median_ms": 4.234546999999999, "overhead_p99_ms": 4.945733000000001, "pdp_service_median_us": 401, "pdp_requests": 2724, "verifier_service_median_us": 434, "verifier_requests": 5629, "access_requests": [500, 500], "discarded": [0, 0]}
+15:45:13 {"policies": "dynamic", "verification": "both", "exchanges": 500, "lost": 0, "steady_median_ms": 0.8715135, "overhead_median_ms": 4.1832925, "overhead_p99_ms": 5.0048595, "pdp_service_median_us": 374, "pdp_requests": 2848, "verifier_service_median_us": 466, "verifier_requests": 5695, "access_requests": [501, 501], "discarded": [2, 2]}
+15:45:27 governor of 60 set to ondemand | frequency(0)=2400020480
+15:45:29 governor of 61 set to ondemand | frequency(0)=2400020480
+15:45:30 governor of 62 set to ondemand | frequency(0)=2400030464
+15:45:32 governor of 63 set to ondemand | frequency(0)=2400023808
+15:45:33 governor of 64 set to ondemand | frequency(0)=2400017408
+15:45:41 === experiment A done

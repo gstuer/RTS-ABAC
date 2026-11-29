@@ -1,0 +1,230 @@
+{
+  "k": [
+    {
+      "label": "b_k1",
+      "exchanges": 100000,
+      "lost": 0,
+      "mean": 0.7512745664999999,
+      "median": 0.746182,
+      "p99": 0.867774,
+      "max": 23.038589,
+      "le6": 99999,
+      "k": 1
+    },
+    {
+      "label": "b_k2",
+      "exchanges": 100000,
+      "lost": 0,
+      "mean": 0.7523301293,
+      "median": 0.746164,
+      "p99": 0.891719,
+      "max": 1.795828,
+      "le6": 100000,
+      "k": 2
+    },
+    {
+      "label": "b_k5",
+      "exchanges": 100000,
+      "lost": 0,
+      "mean": 0.75102408128,
+      "median": 0.746128,
+      "p99": 0.871442,
+      "max": 3.366843,
+      "le6": 100000,
+      "k": 5
+    },
+    {
+      "label": "b_k10",
+      "exchanges": 100000,
+      "lost": 0,
+      "mean": 0.7494771848399999,
+      "median": 0.746073,
+      "p99": 0.78698,
+      "max": 2.36383,
+      "le6": 100000,
+      "k": 10
+    }
+  ],
+  "n": [
+    {
+      "label": "b_n1",
+      "exchanges": 100000,
+      "lost": 0,
+      "mean": 0.7502946605899999,
+      "median": 0.746073,
+      "p99": 0.822646,
+      "max": 5.947566,
+      "le6": 100000,
+      "n": 1,
+      "pdp_service_median_us": null,
+      "pdp_service_p99_us": null,
+      "pdp_requests": 0,
+      "caches": [
+        "AC] Session initialization of 10 decisions processed: 4 incoming, 4 outgoing flows cached.",
+        "AC] Session initialization of 10 decisions processed: 4 incoming, 4 outgoing flows cached."
+      ]
+    },
+    {
+      "label": "b_n5",
+      "exchanges": 100000,
+      "lost": 0,
+      "mean": 0.75010895381,
+      "median": 0.746092,
+      "p99": 0.812536,
+      "max": 5.993771,
+      "le6": 100000,
+      "n": 5,
+      "pdp_service_median_us": 765,
+      "pdp_service_p99_us": 951,
+      "pdp_requests": 4,
+      "caches": [
+        "AC] Session initialization of 1 decisions processed: 5 incoming, 9 outgoing flows cached.",
+        "AC] Session initialization of 1 decisions processed: 9 incoming, 5 outgoing flows cached."
+      ]
+    },
+    {
+      "label": "b_n10",
+      "exchanges": 100000,
+      "lost": 0,
+      "mean": 0.74951511819,
+      "median": 0.746036,
+      "p99": 0.790685,
+      "max": 4.386718,
+      "le6": 100000,
+      "n": 10,
+      "pdp_service_median_us": 672,
+      "pdp_service_p99_us": 1061,
+      "pdp_requests": 5,
+      "caches": [
+        "AC] Session initialization of 1 decisions processed: 5 incoming, 14 outgoing flows cached.",
+        "AC] Session initialization of 1 decisions processed: 14 incoming, 5 outgoing flows cached."
+      ]
+    },
+    {
+      "label": "b_n50",
+      "exchanges": 100000,
+      "lost": 0,
+      "mean": 0.7497556785199999,
+      "median": 0.746073,
+      "p99": 0.80011,
+      "max": 1.757999,
+      "le6": 100000,
+      "n": 50,
+      "pdp_service_median_us": 656,
+      "pdp_service_p99_us": 1275,
+      "pdp_requests": 40,
+      "caches": [
+        "AC] Session initialization of 1 decisions processed: 5 incoming, 54 outgoing flows cached.",
+        "AC] Session initialization of 1 decisions processed: 54 incoming, 5 outgoing flows cached."
+      ]
+    },
+    {
+      "label": "b_n100",
+      "exchanges": 100000,
+      "lost": 0,
+      "mean": 0.7503485615000001,
+      "median": 0.746129,
+      "p99": 0.82374,
+      "max": 3.630256,
+      "le6": 100000,
+      "n": 100,
+      "pdp_service_median_us": 652,
+      "pdp_service_p99_us": 1134,
+      "pdp_requests": 50,
+      "caches": [
+        "AC] Session initialization of 1 decisions processed: 5 incoming, 104 outgoing flows cached.",
+        "AC] Session initialization of 1 decisions processed: 104 incoming, 5 outgoing flows cached."
+      ]
+    },
+    {
+      "label": "b_n250",
+      "exchanges": 100000,
+      "lost": 0,
+      "mean": 0.75088541967,
+      "median": 0.746074,
+      "p99": 0.821073,
+      "max": 39.797084,
+      "le6": 99998,
+      "n": 250,
+      "pdp_service_median_us": 401,
+      "pdp_service_p99_us": 962,
+      "pdp_requests": 150,
+      "caches": [
+        "AC] Session initialization of 1 decisions processed: 5 incoming, 254 outgoing flows cached.",
+        "AC] Session initialization of 1 decisions processed: 254 incoming, 5 outgoing flows cached."
+      ]
+    },
+    {
+      "label": "b_n500",
+      "exchanges": 100000,
+      "lost": 0,
+      "mean": 0.75094709373,
+      "median": 0.746147,
+      "p99": 0.82474,
+      "max": 3.75072,
+      "le6": 100000,
+      "n": 500,
+      "pdp_service_median_us": 352,
+      "pdp_service_p99_us": 671,
+      "pdp_requests": 250,
+      "caches": [
+        "AC] Session initialization of 1 decisions processed: 5 incoming, 504 outgoing flows cached.",
+        "AC] Session initialization of 1 decisions processed: 504 incoming, 5 outgoing flows cached."
+      ]
+    },
+    {
+      "label": "b_n1000",
+      "exchanges": 100000,
+      "lost": 0,
+      "mean": 0.75242633553,
+      "median": 0.746222,
+      "p99": 0.858444,
+      "max": 2.428998,
+      "le6": 100000,
+      "n": 1000,
+      "pdp_service_median_us": 411,
+      "pdp_service_p99_us": 809,
+      "pdp_requests": 500,
+      "caches": [
+        "AC] Session initialization of 1 decisions processed: 5 incoming, 1004 outgoing flows cached.",
+        "AC] Session initialization of 1 decisions processed: 1004 incoming, 5 outgoing flows cached."
+      ]
+    },
+    {
+      "label": "b_n5000",
+      "exchanges": 100000,
+      "lost": 0,
+      "mean": 0.76491684791,
+      "median": 0.746574,
+      "p99": 1.001888,
+      "max": 4.769756,
+      "le6": 100000,
+      "n": 5000,
+      "pdp_service_median_us": 848,
+      "pdp_service_p99_us": 1512,
+      "pdp_requests": 4000,
+      "caches": [
+        "AC] Session initialization of 1 decisions processed: 5 incoming, 5004 outgoing flows cached.",
+        "AC] Session initialization of 1 decisions processed: 5004 incoming, 5 outgoing flows cached."
+      ]
+    },
+    {
+      "label": "b_n10000",
+      "exchanges": 100000,
+      "lost": 0,
+      "mean": 0.7766776508100001,
+      "median": 0.746444,
+      "p99": 1.109074,
+      "max": 5.399312,
+      "le6": 100000,
+      "n": 10000,
+      "pdp_service_median_us": 1387,
+      "pdp_service_p99_us": 3574,
+      "pdp_requests": 5000,
+      "caches": [
+        "AC] Session initialization of 1 decisions processed: 5 incoming, 10004 outgoing flows cached.",
+        "AC] Session initialization of 1 decisions processed: 10004 incoming, 5 outgoing flows cached."
+      ]
+    }
+  ]
+}

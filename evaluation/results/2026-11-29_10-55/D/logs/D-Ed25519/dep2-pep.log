@@ -1,0 +1,44 @@
+1795946720.291 IP/PEP - Intrusion Prevention & Policy Enforcement Point
+1795946720.374 WARNING: A restricted method in java.lang.System has been called
+1795946720.374 WARNING: java.lang.System::load has been called by com.sun.jna.Native in an unnamed module (file:/home/pi/pep.
+1795946720.374 WARNING: Use --enable-native-access=ALL-UNNAMED to avoid a warning for callers in this module
+1795946720.374 WARNING: Restricted methods will be blocked in a future release unless native access is enabled
+1795946720.494 Supervisory Mode: eth0 <-> eth1
+1795946720.494 Decision Verification: incoming none, outgoing none
+1795946720.514 Idle Flow Timeout: 300000 ms
+1795946729.650 Error occurred in pcap_sendpacket(): send: Message too long
+1795946732.636 Error occurred in pcap_sendpacket(): send: Message too long
+1795946732.681 Error occurred in pcap_sendpacket(): send: Message too long
+1795946738.736 Error occurred in pcap_sendpacket(): send: Message too long
+1795946738.778 Error occurred in pcap_sendpacket(): send: Message too long
+1795946740.128 Error occurred in pcap_sendpacket(): send: Message too long
+1795946740.172 Error occurred in pcap_sendpacket(): send: Message too long
+1795946741.529 Error occurred in pcap_sendpacket(): send: Message too long
+1795946741.533 Error occurred in pcap_sendpacket(): send: Message too long
+1795946741.756 Error occurred in pcap_sendpacket(): send: Message too long
+1795946741.764 Error occurred in pcap_sendpacket(): send: Message too long
+1795946743.319 Error occurred in pcap_sendpacket(): send: Message too long
+1795946743.360 Error occurred in pcap_sendpacket(): send: Message too long
+1795946744.720 Error occurred in pcap_sendpacket(): send: Message too long
+1795946744.743 Error occurred in pcap_sendpacket(): send: Message too long
+1795946751.369 Error occurred in pcap_sendpacket(): send: Message too long
+1795946754.549 Error occurred in pcap_sendpacket(): send: Message too long
+1795946754.767 Error occurred in pcap_sendpacket(): send: Message too long
+1795946759.194 [Request] Key exchange request sent to 192.168.0.64.
+1795946759.202 [Request] Key exchange request sent to 192.168.0.60.
+1795946759.245 [AC] Session initialization of 1 decisions processed: 1 incoming, 0 outgoing flows cached.
+1795946759.252 [Request] Access request sent to 192.168.0.64.
+1795946759.285 [AC] Session initialization of 1 decisions processed: 1 incoming, 1 outgoing flows cached.
+1795947682.617 Error occurred in pcap_sendpacket(): send: Message too long
+1795947684.040 Error occurred in pcap_sendpacket(): send: Message too long
+1795947688.939 Error occurred in pcap_sendpacket(): send: Message too long
+1795947688.978 Error occurred in pcap_sendpacket(): send: Message too long
+1795947690.346 Error occurred in pcap_sendpacket(): send: Message too long
+1795947690.565 Error occurred in pcap_sendpacket(): send: Message too long
+1795947691.927 Error occurred in pcap_sendpacket(): send: Message too long
+1795947691.927 Error occurred in pcap_sendpacket(): send: Message too long
+1795947691.929 Error occurred in pcap_sendpacket(): send: Message too long
+1795947692.137 Error occurred in pcap_sendpacket(): send: Message too long
+1795947692.345 Error occurred in pcap_sendpacket(): send: Message too long
+1795947692.553 Error occurred in pcap_sendpacket(): send: Message too long
+1795947697.129 Error occurred in pcap_sendpacket(): send: Message too long

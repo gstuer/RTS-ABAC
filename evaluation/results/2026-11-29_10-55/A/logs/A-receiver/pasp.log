@@ -1,0 +1,15 @@
+1795957171.074 PASP - Policy Administration & Storage Point
+1795957171.233 [PASP] Administering policy "forward".
+1795957171.233 [PASP] Administering policy "reverse".
+1795957181.480 [Request] Key exchange request sent to 192.168.0.64.
+1795957181.517 [PASP] Complete policy exchange requested by 192.168.0.64.
+1795957181.632 [PASP] Complete policy exchange 1795957171229 of 1 parts acknowledged by 192.168.0.64.
+1795957182.818 [Request] Key exchange request sent to 192.168.0.66.
+1795957182.865 [PASP] Complete policy exchange requested by 192.168.0.66.
+1795957182.940 [PASP] Complete policy exchange 1795957171230 of 1 parts acknowledged by 192.168.0.66.
+1795958803.624 [PASP] Policy "reverse" modified for 192.168.0.64.
+1795958803.624 [PASP] Policy "forward" modified for 192.168.0.64.
+1795958803.627 [PASP] Policy "reverse" modified for 192.168.0.66.
+1795958803.627 [PASP] Policy "forward" modified for 192.168.0.66.
+1795958803.642 [PASP] Incremental policy exchange 1795957171231 of 1 parts acknowledged by 192.168.0.64.
+1795958803.646 [PASP] Incremental policy exchange 1795957171232 of 1 parts acknowledged by 192.168.0.66.

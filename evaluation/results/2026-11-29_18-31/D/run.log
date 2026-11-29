@@ -1,0 +1,21 @@
+18:32:57 governor of 60 set to performance | frequency(0)=2400023808
+18:32:59 governor of 61 set to performance | frequency(0)=2400030464
+18:33:00 governor of 62 set to performance | frequency(0)=2400033792
+18:33:02 governor of 63 set to performance | frequency(0)=2400030464
+18:33:04 governor of 64 set to performance | frequency(0)=2400027136
+18:33:17 started D-None | DEP 1: RR 99 cores 1-3 | PDP: -
+18:35:08 {"configuration": "None", "exchanges": 100000, "lost": 0, "mean": 0.49674729476, "median": 0.496166, "deviation": 0.036422779477719235, "min": 0.417926, "max": 3.458291, "range": 3.040365, "mid_range": 1.9381085, "p99": 0.504517, "p999": 0.532925, "le6": 100000, "le40": 100000, "le200": 100000, "le1000": 100000}
+18:36:17 started D-NoOp | DEP 1: RR 99 cores 1-3 | PDP: PDP] Complete policy exchange applied: 2 created or modified, 0 removed, 2 policies in total.
+18:41:40 {"configuration": "NoOp", "exchanges": 100000, "lost": 0, "mean": 0.75067291773, "median": 0.746128, "deviation": 0.05323053778153239, "min": 0.68111, "max": 5.557582, "range": 4.876472, "mid_range": 3.119346, "p99": 0.848554, "p999": 1.304164, "le6": 100000, "le40": 100000, "le200": 100000, "le1000": 100000}
+18:42:48 started D-HMAC | DEP 1: RR 99 cores 1-3 | PDP: PDP] Complete policy exchange applied: 2 created or modified, 0 removed, 2 policies in total.
+18:45:05 {"configuration": "HMAC", "exchanges": 100000, "lost": 0, "mean": 0.81366584404, "median": 0.806868, "deviation": 0.06632341157144407, "min": 0.728516, "max": 5.65719, "range": 4.928674, "mid_range": 3.192853, "p99": 0.888442, "p999": 1.399756, "le6": 100000, "le40": 100000, "le200": 100000, "le1000": 100000}
+18:46:14 started D-Ed25519 | DEP 1: RR 99 cores 1-3 | PDP: PDP] Complete policy exchange applied: 2 created or modified, 0 removed, 2 policies in total.
+19:05:20 {"configuration": "Ed25519", "exchanges": 100000, "lost": 0, "mean": 7.5818105978, "median": 7.575051, "deviation": 0.07401172159300881, "min": 7.444192, "max": 11.620187, "range": 4.1759949999999995, "mid_range": 9.5321895, "p99": 7.860903, "p999": 8.18953, "le6": 0, "le40": 100000, "le200": 100000, "le1000": 100000}
+19:06:29 started D-RSA-2048 | DEP 1: RR 99 cores 1-3 | PDP: PDP] Complete policy exchange applied: 2 created or modified, 0 removed, 2 policies in total.
+19:25:56 {"configuration": "RSA-2048", "exchanges": 100000, "lost": 0, "mean": 9.38471642466, "median": 9.371959, "deviation": 0.10675729354134594, "min": 9.309633, "max": 35.991268, "range": 26.681635, "mid_range": 22.650450499999998, "p99": 9.729731, "p999": 9.996426, "le6": 0, "le40": 100000, "le200": 100000, "le1000": 100000}
+19:26:09 governor of 60 set to ondemand | frequency(0)=2400023808
+19:26:10 governor of 61 set to ondemand | frequency(0)=2400023808
+19:26:12 governor of 62 set to ondemand | frequency(0)=2400020480
+19:26:13 governor of 63 set to ondemand | frequency(0)=2400023808
+19:26:15 governor of 64 set to ondemand | frequency(0)=2400027136
+19:26:23 === experiment D done

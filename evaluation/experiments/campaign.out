@@ -1,14 +1,14 @@
-22:33:06 === campaign 2026-11-28_22-33 full -> /home/gstuer/repositories/github/RTS-ABAC/evaluation/results/2026-11-28_22-33
-22:33:08 host 60 : up 0 inactive 104G
-22:33:09 host 61 : up 0 inactive 104G
-22:33:11 host 64 : up 0 failed 52G
-22:33:49 environment recorded in environment.txt
-22:33:49 === experiment D started
-23:32:30 === experiment D finished after 58.7 min, exit code 0
-23:32:30 === experiment B started
-00:05:30 === experiment B finished after 33.0 min, exit code 0
-00:05:30 === experiment A started
-03:37:48 === experiment A finished after 212.3 min, exit code 0
-03:37:48 === experiment C started
-06:20:33 === experiment C finished after 162.8 min, exit code 0
-06:20:57 === campaign done
+10:55:00 === campaign 2026-11-29_10-55 full -> /home/gstuer/repositories/github/RTS-ABAC/evaluation/results/2026-11-29_10-55
+10:55:02 host 60 : up 0 inactive 104G
+10:55:03 host 61 : up 0 inactive 104G
+10:55:05 host 64 : up 0 failed 52G
+10:55:43 environment recorded in environment.txt
+10:55:43 === experiment D started
+11:42:37 === experiment D finished after 46.9 min, exit code 0
+11:42:37 === experiment B started
+12:12:57 === experiment B finished after 30.3 min, exit code 0
+12:12:57 === experiment A started
+15:45:41 === experiment A finished after 212.7 min, exit code 0
+15:45:41 === experiment C started
+18:24:20 === experiment C finished after 158.7 min, exit code 0
+18:24:45 === campaign done
