@@ -1,0 +1,28 @@
+1795938018.279 IP/PEP - Intrusion Prevention & Policy Enforcement Point
+1795938018.376 WARNING: A restricted method in java.lang.System has been called
+1795938018.376 WARNING: java.lang.System::load has been called by com.sun.jna.Native in an unnamed module (file:/home/pi/pep.
+1795938018.376 WARNING: Use --enable-native-access=ALL-UNNAMED to avoid a warning for callers in this module
+1795938018.376 WARNING: Restricted methods will be blocked in a future release unless native access is enabled
+1795938018.494 Forward Mode: eth0 <-> eth1
+1795938029.480 Error occurred in pcap_sendpacket(): send: Message too long
+1795938029.516 Error occurred in pcap_sendpacket(): send: Message too long
+1795938031.068 Error occurred in pcap_sendpacket(): send: Message too long
+1795938031.110 Error occurred in pcap_sendpacket(): send: Message too long
+1795938032.455 Error occurred in pcap_sendpacket(): send: Message too long
+1795938032.461 Error occurred in pcap_sendpacket(): send: Message too long
+1795938032.711 Error occurred in pcap_sendpacket(): send: Message too long
+1795938032.724 Error occurred in pcap_sendpacket(): send: Message too long
+1795938034.417 Error occurred in pcap_sendpacket(): send: Message too long
+1795938034.457 Error occurred in pcap_sendpacket(): send: Message too long
+1795938035.828 Error occurred in pcap_sendpacket(): send: Message too long
+1795938035.870 Error occurred in pcap_sendpacket(): send: Message too long
+1795938041.050 Error occurred in pcap_sendpacket(): send: Message too long
+1795938044.049 Error occurred in pcap_sendpacket(): send: Message too long
+1795938044.275 Error occurred in pcap_sendpacket(): send: Message too long
+1795938133.027 Error occurred in pcap_sendpacket(): send: Message too long
+1795938134.358 Error occurred in pcap_sendpacket(): send: Message too long
+1795938138.805 Error occurred in pcap_sendpacket(): send: Message too long
+1795938138.853 Error occurred in pcap_sendpacket(): send: Message too long
+1795938140.457 Error occurred in pcap_sendpacket(): send: Message too long
+1795938140.506 Error occurred in pcap_sendpacket(): send: Message too long
+1795938146.235 Error occurred in pcap_sendpacket(): send: Message too long

@@ -1,0 +1,7 @@
+1795938375.834 PDP - Policy Decision Point
+1795938376.225 [Request] Key exchange request sent to 192.168.0.67.
+1795938376.266 [PDP] Complete policy exchange applied: 2 created or modified, 0 removed, 2 policies in total.
+1795938416.410 [Request] Key exchange request sent to 192.168.0.60.
+1795938416.469 [PDP] Grant: /192.168.0.60 -> [/192.168.0.61]. (took 58774 µs)
+1795938416.623 [Request] Key exchange request sent to 192.168.0.61.
+1795938416.632 [PDP] Grant: /192.168.0.61 -> [/192.168.0.60]. (took 8859 µs)
