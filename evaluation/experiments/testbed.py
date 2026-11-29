@@ -276,15 +276,17 @@ class Testbed:
 
     # -- CPU state ------------------------------------------------------------------------------------------------
     def cpu_sampler_start(self, period=5):
-        """Samples clock, temperature, and throttling of all Raspberry Pi on core 0, i.e. off the measured cores."""
+        """Samples clock, temperature, and throttling of all Raspberry Pi on core 0, i.e. off the measured cores. The
+        sampler is stopped by its process ID, as a pattern would also match the remote shell that stops it."""
         for host in (DEP1, DEP2, ACTIVE, PASSIVE, HUCK):
-            self.pi(host, "pkill -f '[c]pu-sampler'; setsid nohup taskset -c 0 bash -c 'exec -a cpu-sampler bash -c \"while true; do"
-                          " echo \\$(date +%%s.%%N) \\$(vcgencmd measure_clock arm) \\$(vcgencmd measure_temp) \\$(vcgencmd get_throttled);"
-                          " sleep %d; done\"' > cpu-state.log 2>&1 < /dev/null & true" % period)
+            self.pi(host, "test -f cpu-sampler.pid && kill $(cat cpu-sampler.pid) 2>/dev/null;"
+                          " setsid nohup taskset -c 0 bash -c 'while true; do"
+                          " echo $(date +%%s.%%N) $(vcgencmd measure_clock arm) $(vcgencmd measure_temp) $(vcgencmd get_throttled);"
+                          " sleep %d; done' > cpu-state.log 2>&1 < /dev/null & echo $! > cpu-sampler.pid; true" % period)
 
     def cpu_sampler_stop(self):
         directory = self.out / "cpu"
         directory.mkdir(exist_ok=True)
         for host in (DEP1, DEP2, ACTIVE, PASSIVE, HUCK):
-            self.pi(host, "pkill -f '[c]pu-sampler'; true")
+            self.pi(host, "test -f cpu-sampler.pid && kill $(cat cpu-sampler.pid) 2>/dev/null; rm -f cpu-sampler.pid; true")
             self.get(host, "cpu-state.log", directory / ("cpu-%s.log" % host))
