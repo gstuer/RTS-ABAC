@@ -1,0 +1,23 @@
+$ git log -1 --format=%H %s
+0d215b478c06bea43f123f1c97289b0664ed16ea Fix minor log issue in experiment campaign
+
+$ git status --short
+ M evaluation/experiments/testbed.py
+ M pep/src/main/java/com/gstuer/casc/pep/access/AuthorizationManager.java
+ M pep/src/test/java/com/gstuer/casc/pep/access/AuthorizationManagerTest.java
+?? evaluation/experiments/__pycache__/
+?? evaluation/experiments/campaign-B-rerun.out
+?? evaluation/experiments/campaign.out
+?? evaluation/results/
+
+$ git diff --stat
+ evaluation/experiments/testbed.py                  | 12 ++++----
+ .../casc/pep/access/AuthorizationManager.java      |  4 ++-
+ .../casc/pep/access/AuthorizationManagerTest.java  | 32 ++++++++++++++++++++--
+ 3 files changed, 40 insertions(+), 8 deletions(-)
+
+pep.jar df5338b34791943309c1ddb2ec9a9c23 on 192.168.0.60: deployed
+pep.jar df5338b34791943309c1ddb2ec9a9c23 on 192.168.0.61: deployed
+pdp.jar 55f1c19675eaeb418c61b530c403bd4f on 192.168.0.64: deployed
+pasp.jar 85774fc2fe1f190f0c43d4a41e1ae995 on 192.168.0.64: deployed
+aasp.jar 8c7ff0f0e4fc31fc728097730fbb11f6 on 192.168.0.64: deployed

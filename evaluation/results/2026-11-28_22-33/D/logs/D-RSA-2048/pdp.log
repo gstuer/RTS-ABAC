@@ -1,0 +1,16 @@
+1795903540.942 PDP - Policy Decision Point
+1795903541.697 [Request] Key exchange request sent to 192.168.0.67.
+1795903541.749 [PDP] Complete policy exchange applied: 2 created or modified, 0 removed, 2 policies in total.
+1795903581.779 [Request] Key exchange request sent to 192.168.0.60.
+1795903581.854 [PDP] Grant: /192.168.0.60 -> [/192.168.0.61]. (took 79583 µs)
+1795903582.009 [Request] Key exchange request sent to 192.168.0.61.
+1795903582.031 [PDP] Grant: /192.168.0.61 -> [/192.168.0.60]. (took 26656 µs)
+1795904146.967 [PDP] Deny: /192.168.0.60. (took 8500 µs)
+1795904206.807 [PDP] Deny: /192.168.0.60. (took 8185 µs)
+1795904266.614 [PDP] Deny: /192.168.0.60. (took 8052 µs)
+1795904326.413 [PDP] Deny: /192.168.0.60. (took 7973 µs)
+1795904386.211 [PDP] Deny: /192.168.0.60. (took 8050 µs)
+1795904446.008 [PDP] Deny: /192.168.0.60. (took 7861 µs)
+1795904981.210 [PDP] Deny: /192.168.0.61. (took 8332 µs)
+1795905041.112 [PDP] Deny: /192.168.0.61. (took 7993 µs)
+1795905100.974 [PDP] Deny: /192.168.0.61. (took 8074 µs)

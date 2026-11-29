@@ -1,0 +1,94 @@
+diff --git a/evaluation/experiments/testbed.py b/evaluation/experiments/testbed.py
+index 497b9bf..10b96c0 100644
+--- a/evaluation/experiments/testbed.py
++++ b/evaluation/experiments/testbed.py
+@@ -276,15 +276,17 @@ class Testbed:
+ 
+     # -- CPU state ------------------------------------------------------------------------------------------------
+     def cpu_sampler_start(self, period=5):
+-        """Samples clock, temperature, and throttling of all Raspberry Pi on core 0, i.e. off the measured cores."""
++        """Samples clock, temperature, and throttling of all Raspberry Pi on core 0, i.e. off the measured cores. The
++        sampler is stopped by its process ID, as a pattern would also match the remote shell that stops it."""
+         for host in (DEP1, DEP2, ACTIVE, PASSIVE, HUCK):
+-            self.pi(host, "pkill -f '[c]pu-sampler'; setsid nohup taskset -c 0 bash -c 'exec -a cpu-sampler bash -c \"while true; do"
+-                          " echo \\$(date +%%s.%%N) \\$(vcgencmd measure_clock arm) \\$(vcgencmd measure_temp) \\$(vcgencmd get_throttled);"
+-                          " sleep %d; done\"' > cpu-state.log 2>&1 < /dev/null & true" % period)
++            self.pi(host, "test -f cpu-sampler.pid && kill $(cat cpu-sampler.pid) 2>/dev/null;"
++                          " setsid nohup taskset -c 0 bash -c 'while true; do"
++                          " echo $(date +%%s.%%N) $(vcgencmd measure_clock arm) $(vcgencmd measure_temp) $(vcgencmd get_throttled);"
++                          " sleep %d; done' > cpu-state.log 2>&1 < /dev/null & echo $! > cpu-sampler.pid; true" % period)
+ 
+     def cpu_sampler_stop(self):
+         directory = self.out / "cpu"
+         directory.mkdir(exist_ok=True)
+         for host in (DEP1, DEP2, ACTIVE, PASSIVE, HUCK):
+-            self.pi(host, "pkill -f '[c]pu-sampler'; true")
++            self.pi(host, "test -f cpu-sampler.pid && kill $(cat cpu-sampler.pid) 2>/dev/null; rm -f cpu-sampler.pid; true")
+             self.get(host, "cpu-state.log", directory / ("cpu-%s.log" % host))
+diff --git a/pep/src/main/java/com/gstuer/casc/pep/access/AuthorizationManager.java b/pep/src/main/java/com/gstuer/casc/pep/access/AuthorizationManager.java
+index ee3bb80..3dd23a6 100644
+--- a/pep/src/main/java/com/gstuer/casc/pep/access/AuthorizationManager.java
++++ b/pep/src/main/java/com/gstuer/casc/pep/access/AuthorizationManager.java
+@@ -47,7 +47,9 @@ import java.util.function.Consumer;
+ import java.util.stream.Collectors;
+ 
+ public class AuthorizationManager {
+-    private static final int MAX_REQUESTED_FLOWS = 1024;
++    // Exceeds the number of flows a PEP enforces at a time, as a retained flow that is removed although it is active
++    // is requested again for each of its data frames while it is not retained.
++    static final int MAX_REQUESTED_FLOWS = 16384;
+     private static final int MAX_PARKED_FLOWS = 64;
+     private static final int MAX_PARKED_FRAMES = 8192;
+     private static final long RENEWAL_CHECK_PERIOD_MILLISECONDS = 50;
+diff --git a/pep/src/test/java/com/gstuer/casc/pep/access/AuthorizationManagerTest.java b/pep/src/test/java/com/gstuer/casc/pep/access/AuthorizationManagerTest.java
+index 518db23..b18e424 100644
+--- a/pep/src/test/java/com/gstuer/casc/pep/access/AuthorizationManagerTest.java
++++ b/pep/src/test/java/com/gstuer/casc/pep/access/AuthorizationManagerTest.java
+@@ -1245,10 +1245,10 @@ public class AuthorizationManagerTest {
+     public void testBoundOfRetainedFlowsRemovesTheLeastRecentFlow() throws Exception {
+         AuthorizationManager manager = this.createManager(null, null);
+         assertEquals(1, this.establishOutgoingFlow(manager, grant(pattern(), this.nextHop, 60)).size());
+-        for (int port = 0; port < 1024; port++) {
++        for (int port = 0; port < AuthorizationManager.MAX_REQUESTED_FLOWS; port++) {
+             Packet flowPacket = specificPacket(port + 2000);
+             AccessRequestPattern flowPattern = PatternFactory.derivePatternFrom(flowPacket);
+-            if (port == 1023) {
++            if (port == AuthorizationManager.MAX_REQUESTED_FLOWS - 1) {
+                 // The established flow is used before the bound is exceeded, so that the oldest flow is another one
+                 authorizeOutgoing(manager, packet());
+                 this.egress.clear();
+@@ -1268,6 +1268,34 @@ public class AuthorizationManagerTest {
+         manager.close();
+     }
+ 
++    /**
++     * A PEP enforcing thousands of flows at a time retains all of them, so that the second data frame of each flow
++     * finds its cached access decisions instead of awaiting another access request.
++     */
++    @Test
++    public void testThousandsOfFlowsAreNotRequestedAgain() throws Exception {
++        AuthorizationManager manager = this.createManager(null, null);
++        int flowCount = 5000;
++        for (int port = 0; port < flowCount; port++) {
++            Packet flowPacket = specificPacket(port + 2000);
++            AccessRequestPattern flowPattern = PatternFactory.derivePatternFrom(flowPacket);
++            CompletableFuture<List<PayloadExchangeMessage>> result = new CompletableFuture<>();
++            manager.authorizeOutgoing(flowPacket, result::complete);
++            assertInstanceOf(AccessRequestMessage.class, this.pollEgress());
++            manager.processMessage(this.sessionInitialization(flowPattern, grant(flowPattern, this.nextHop, 60)));
++            assertEquals(1, result.get(TIMEOUT_SECONDS, TimeUnit.SECONDS).size());
++        }
++        this.egress.clear();
++
++        for (int port = 0; port < flowCount; port++) {
++            AtomicReference<Thread> forwardingThread = new AtomicReference<>();
++            manager.authorizeOutgoing(specificPacket(port + 2000), messages -> forwardingThread.set(Thread.currentThread()));
++            assertEquals(Thread.currentThread(), forwardingThread.get(), "Each flow has to remain established.");
++        }
++        assertTrue(this.egress.isEmpty(), "No flow must be requested again.");
++        manager.close();
++    }
++
+     /**
+      * The parked data frames of a flow are dropped if no session initialization arrives, so that a PEP fails closed
+      * if the PDP is unreachable, and no flow remains parked.

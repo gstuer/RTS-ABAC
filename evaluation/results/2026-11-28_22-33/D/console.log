@@ -1,0 +1,36 @@
+22:34:28 started D-None | DEP 1: RR 99 cores 1-3 | PDP: -
+scp: cpu-state.log: No such file or directory
+scp: cpu-state.log: No such file or directory
+scp: cpu-state.log: No such file or directory
+scp: cpu-state.log: No such file or directory
+scp: cpu-state.log: No such file or directory
+22:36:09 {"configuration": "None", "exchanges": 100000, "lost": 0, "mean": 0.5438990614, "median": 0.531107, "deviation": 0.05128339694624463, "min": 0.474071, "max": 3.640476, "range": 3.166405, "mid_range": 2.0572735, "p99": 0.589218, "p999": 0.601755, "le6": 100000, "le40": 100000, "le200": 100000, "le1000": 100000}
+22:37:11 started D-NoOp | DEP 1: RR 99 cores 1-3 | PDP: PDP] Complete policy exchange applied: 2 created or modified, 0 removed, 2 policies in total.
+scp: cpu-state.log: No such file or directory
+scp: cpu-state.log: No such file or directory
+scp: cpu-state.log: No such file or directory
+scp: cpu-state.log: No such file or directory
+scp: cpu-state.log: No such file or directory
+22:39:31 {"configuration": "NoOp", "exchanges": 100000, "lost": 0, "mean": 0.85671107744, "median": 0.866364, "deviation": 0.06908509827897623, "min": 0.707069, "max": 2.740815, "range": 2.033746, "mid_range": 1.723942, "p99": 0.950235, "p999": 1.551545, "le6": 100000, "le40": 100000, "le200": 100000, "le1000": 100000}
+22:40:33 started D-HMAC | DEP 1: RR 99 cores 1-3 | PDP: PDP] Complete policy exchange applied: 2 created or modified, 0 removed, 2 policies in total.
+scp: cpu-state.log: No such file or directory
+scp: cpu-state.log: No such file or directory
+scp: cpu-state.log: No such file or directory
+scp: cpu-state.log: No such file or directory
+scp: cpu-state.log: No such file or directory
+22:43:06 {"configuration": "HMAC", "exchanges": 100000, "lost": 0, "mean": 0.95536048899, "median": 0.94929, "deviation": 0.0735905513372687, "min": 0.768865, "max": 3.803012, "range": 3.034147, "mid_range": 2.2859385, "p99": 1.033549, "p999": 1.673896, "le6": 100000, "le40": 100000, "le200": 100000, "le1000": 100000}
+22:44:08 started D-Ed25519 | DEP 1: RR 99 cores 1-3 | PDP: PDP] Complete policy exchange applied: 2 created or modified, 0 removed, 2 policies in total.
+scp: cpu-state.log: No such file or directory
+scp: cpu-state.log: No such file or directory
+scp: cpu-state.log: No such file or directory
+scp: cpu-state.log: No such file or directory
+scp: cpu-state.log: No such file or directory
+23:05:11 {"configuration": "Ed25519", "exchanges": 100000, "lost": 0, "mean": 10.35746927041, "median": 10.381967, "deviation": 0.3033967259957835, "min": 7.434709, "max": 13.293744, "range": 5.859035, "mid_range": 10.364226500000001, "p99": 10.535374, "p999": 11.118499, "le6": 0, "le40": 100000, "le200": 100000, "le1000": 100000}
+23:06:12 started D-RSA-2048 | DEP 1: RR 99 cores 1-3 | PDP: PDP] Complete policy exchange applied: 2 created or modified, 0 removed, 2 policies in total.
+scp: cpu-state.log: No such file or directory
+scp: cpu-state.log: No such file or directory
+scp: cpu-state.log: No such file or directory
+scp: cpu-state.log: No such file or directory
+scp: cpu-state.log: No such file or directory
+23:32:11 {"configuration": "RSA-2048", "exchanges": 100000, "lost": 0, "mean": 12.8061430635, "median": 12.994542, "deviation": 1.2716128014518349, "min": 10.78765, "max": 369.788016, "range": 359.00036600000004, "mid_range": 190.287833, "p99": 13.182059, "p999": 13.719766, "le6": 0, "le40": 99999, "le200": 99999, "le1000": 100000}
+23:32:30 === experiment D done

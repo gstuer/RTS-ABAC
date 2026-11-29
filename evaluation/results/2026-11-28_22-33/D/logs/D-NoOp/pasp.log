@@ -1,0 +1,6 @@
+1795901794.792 PASP - Policy Administration & Storage Point
+1795901794.968 [PASP] Administering policy "forward".
+1795901794.968 [PASP] Administering policy "reverse".
+1795901799.383 [Request] Key exchange request sent to 192.168.0.64.
+1795901799.417 [PASP] Complete policy exchange requested by 192.168.0.64.
+1795901799.526 [PASP] Complete policy exchange 1795901794965 of 1 parts acknowledged by 192.168.0.64.

@@ -1,0 +1,165 @@
+{
+  "pdps": [
+    "192.168.0.64"
+  ],
+  "policies": [
+    {
+      "id": "probe-f",
+      "action": "GRANT",
+      "nexthop": [
+        "192.168.0.61"
+      ],
+      "flow": {
+        "type": "ethernet",
+        "source": "2c:cf:67:a8:51:24",
+        "destination": "2c:cf:67:a8:51:7e",
+        "etherType": "0x0800",
+        "enclosed": {
+          "type": "ipv4",
+          "enclosed": {
+            "type": "udp",
+            "destinationPort": 8000
+          }
+        }
+      },
+      "maxValidity": "PT2H"
+    },
+    {
+      "id": "probe-r",
+      "action": "GRANT",
+      "nexthop": [
+        "192.168.0.60"
+      ],
+      "flow": {
+        "type": "ethernet",
+        "source": "2c:cf:67:a8:51:7e",
+        "destination": "2c:cf:67:a8:51:24",
+        "etherType": "0x0800",
+        "enclosed": {
+          "type": "ipv4",
+          "enclosed": {
+            "type": "udp",
+            "destinationPort": 8000
+          }
+        }
+      },
+      "maxValidity": "PT2H"
+    },
+    {
+      "id": "k1-f0-8101",
+      "action": "GRANT",
+      "nexthop": [
+        "192.168.0.61"
+      ],
+      "flow": {
+        "type": "ethernet",
+        "source": "2c:cf:67:a8:51:24",
+        "destination": "2c:cf:67:a8:51:7e",
+        "etherType": "0x0800",
+        "enclosed": {
+          "type": "udp",
+          "destinationPort": 8101
+        }
+      },
+      "maxValidity": "PT2H"
+    },
+    {
+      "id": "k1-r0-8101",
+      "action": "GRANT",
+      "nexthop": [
+        "192.168.0.60"
+      ],
+      "flow": {
+        "type": "ethernet",
+        "source": "2c:cf:67:a8:51:7e",
+        "destination": "2c:cf:67:a8:51:24",
+        "etherType": "0x0800",
+        "enclosed": {
+          "type": "udp",
+          "destinationPort": 8101
+        }
+      },
+      "maxValidity": "PT2H"
+    },
+    {
+      "id": "k2-f0-8102",
+      "action": "GRANT",
+      "nexthop": [
+        "192.168.0.61"
+      ],
+      "flow": {
+        "type": "ethernet",
+        "source": "2c:cf:67:a8:51:24",
+        "destination": "2c:cf:67:a8:51:7e",
+        "etherType": "0x0800",
+        "enclosed": {
+          "type": "udp",
+          "destinationPort": 8102
+        }
+      },
+      "maxValidity": "PT2H"
+    },
+    {
+      "id": "k2-f1-8102",
+      "action": "GRANT",
+      "nexthop": [
+        "192.168.0.61"
+      ],
+      "flow": {
+        "type": "ethernet",
+        "source": "2c:cf:67:a8:51:24",
+        "destination": "2c:cf:67:a8:51:7e",
+        "etherType": "0x0800",
+        "enclosed": {
+          "type": "ipv4",
+          "protocol": "udp",
+          "enclosed": {
+            "type": "udp",
+            "destinationPort": 8102
+          }
+        }
+      },
+      "maxValidity": "PT2H"
+    },
+    {
+      "id": "k2-r0-8102",
+      "action": "GRANT",
+      "nexthop": [
+        "192.168.0.60"
+      ],
+      "flow": {
+        "type": "ethernet",
+        "source": "2c:cf:67:a8:51:7e",
+        "destination": "2c:cf:67:a8:51:24",
+        "etherType": "0x0800",
+        "enclosed": {
+          "type": "udp",
+          "destinationPort": 8102
+        }
+      },
+      "maxValidity": "PT2H"
+    },
+    {
+      "id": "k2-r1-8102",
+      "action": "GRANT",
+      "nexthop": [
+        "192.168.0.60"
+      ],
+      "flow": {
+        "type": "ethernet",
+        "source": "2c:cf:67:a8:51:7e",
+        "destination": "2c:cf:67:a8:51:24",
+        "etherType": "0x0800",
+        "enclosed": {
+          "type": "ipv4",
+          "protocol": "udp",
+          "enclosed": {
+            "type": "udp",
+            "destinationPort": 8102
+          }
+        }
+      },
+      "maxValidity": "PT2H"
+    }
+  ]
+}

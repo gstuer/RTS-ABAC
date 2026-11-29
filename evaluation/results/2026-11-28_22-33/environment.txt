@@ -1,0 +1,15 @@
+$ git log -1 --format=%H %s
+0d215b478c06bea43f123f1c97289b0664ed16ea Fix minor log issue in experiment campaign
+
+$ git status --short
+?? evaluation/experiments/__pycache__/
+?? evaluation/experiments/campaign.out
+?? evaluation/results/
+
+$ git diff --stat
+
+pep.jar bbba1f56e2099371880ecc2ca4a86d9a on 192.168.0.60: deployed
+pep.jar bbba1f56e2099371880ecc2ca4a86d9a on 192.168.0.61: deployed
+pdp.jar e909b3edb696cdb6c1ea0dd57cd4a519 on 192.168.0.64: deployed
+pasp.jar a88500e0f96cb4ce801a9f0a2587a239 on 192.168.0.64: deployed
+aasp.jar 653001c2ff109e43d73ba8b135ba54f3 on 192.168.0.64: deployed
