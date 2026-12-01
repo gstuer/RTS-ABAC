@@ -1,5 +1,8 @@
 # Server-Aided Access Decision Verification Benchmark
 
+Note: superseded by experiment A of the performance analysis (see [evaluation/README.md](../../../README.md)), which
+measures the verification overhead reported in the manuscript.
+
 Round-trip time (RTT) estimations that quantify the latency introduced by the optional server-aided access decision
 verification of the delegated decision enforcement protocol. The estimations distinguish the verification performed by
 the DEP that requests an access decision from the verification performed by the DEP that receives a session
@@ -21,7 +24,7 @@ authority of both DEPs.
 
 The policy set, the flow patterns, and the authentication are those of the performance analysis: two granting policies,
 one per direction of the message exchange, each a fully specified Ethernet pattern, and an HMAC based on SHA-512. Both
-policies are static policies in the sense of Section 3.4.1, so that a non-attribute-related maximum time of validity is
+policies are static policies in the sense of Section 3.3, so that a non-attribute-related maximum time of validity is
 specified and the PDP issues no attribute requests. Both PDPs administer the same policy set, so that they evaluate the
 same policies and a deviation would indicate a fault or a compromise rather than a divergence of the policy sets.
 

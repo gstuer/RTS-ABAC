@@ -26,6 +26,9 @@ bump-in-the-wire between its interfaces `eth0` (network) and `eth1` (entity, USB
 | gooseberry | `192.168.0.63` | Passive entity (RTT benchmark mirror, iperf3 server) |
 | huckleberry | `192.168.0.64` | PDP; additionally AASP `.65`, verifying PDP `.66`, and PASP `.67` |
 
+The addresses, including the MAC addresses of the entities that the flow patterns of the policies state, are
+defined at the top of `experiments/testbed.py`.
+
 The additional addresses of huckleberry are added by the runner at the start of a configuration and removed at the
 end (`ip addr`, not persistent). All components and measurement programs run with real-time round-robin scheduling
 at priority 99 on the cores 1-3 (`sudo chrt -r 99 taskset -c 1-3`), as core 0 handles the interrupts of the network
@@ -75,7 +78,8 @@ Each experiment directory contains:
 
 The RTT benchmark `ActiveEntity.py <destination> <port> <readings> <label> <inter-message timeout> <receive timeout>
 [<pause>]` sends five initial messages, which are not measured, and then `readings` sequential exchanges; it writes
-`<label>.json`. An exchange whose reply does not arrive within the receive timeout counts as lost.
+`<label>.json` (layout in the main README). An exchange whose reply does not arrive within the receive timeout
+counts as lost.
 
 ## Experiments
 
@@ -87,7 +91,7 @@ the PDP refreshes and the DEPs renew the decisions during a run. Components are 
 that differ only in their policies, so that their runtime environments stay warm; policies change through the policy
 document, which the PASP observes.
 
-### D: Enforcement Overhead (`tab:rtt_metrics`, `tab:rtt_share`)
+### D: Enforcement Overhead (Table 3)
 
 Question: how much latency does RTS-ABAC add to a message exchange, and how does it depend on the authentication
 algorithm?
@@ -101,7 +105,7 @@ algorithm?
   message types 1A/4, 1B, 2, and 3 (P5).
 - Files: `d_<configuration>.json`, `d_<configuration>_warmup<1|2>.json`.
 
-### B: Decisions per Flow and Flows per DEP (enforcement overhead paragraph)
+### B: Decisions per Flow and Flows per DEP (Section 4.1, "Enforcement Overhead")
 
 Question: does the enforcement overhead depend on the number of decisions that match a flow, or on the number of
 flows whose decisions a DEP caches? And how long does the PDP take to answer with many policies?
@@ -124,7 +128,7 @@ flows whose decisions a DEP caches? And how long does the PDP take to answer wit
   capture (`pdp_service_median_us`, `pdp_service_p99_us`, `pdp_requests`).
 - Files: `b_k<k>.json`, `b_n<n>.json`, `captures/sniff-b_flows_n<n>.txt`, `policies-B-k<k>.json`, `policies-B-n<n>.json`.
 
-### A: Access Request, Session Initialization, and Verification Overhead (`tab:first_exchange_results`)
+### A: Access Request, Session Initialization, and Verification Overhead (Table 5)
 
 Question: how much does the first exchange of a flow take longer, i.e. one that awaits an access request and a
 session initialization per direction, with and without access decision verification?
@@ -144,7 +148,7 @@ session initialization per direction, with and without access decision verificat
 - Files: `a_<policies>_<verification>.json` (first exchanges), `a_<policies>_<verification>_steady.json`,
   `captures/sniff-a_<policies>_<verification>.txt`.
 
-### C: Throughput Bounds (`tab:load_results`)
+### C: Throughput Bounds (Table 4)
 
 Question: which frame rate do the DEPs sustain, and how does load affect the latency of a concurrent exchange?
 

@@ -79,21 +79,23 @@ java -jar pdp.jar --authentication localhost --crypto HmacSHA512/256 --pasp <add
 **Restarting:** a component generates its keys when it starts, and its peers keep the key they obtained. Stop all components before restarting one of them, and start the PASP and AASP, then the PDP, then the DEPs. A PDP and a PASP can be started in any order.
 
 ## Performance Analysis
-### Run Analysis
-To reconduct the performance analysis you require five independent computers, we used five [Raspberry Pi 5 8GB](https://www.raspberrypi.com/products/raspberry-pi-5), interconnected via Ethernet.
-Regarding the commands to be executed to run the analysis, please refer to the performance analysis targets "performance_analysis_*" within the [Makefile](https://github.com/gstuer/RTS-ABAC/tree/main/Makefile) for further information.
-
-Note: The ABAC policies of the performance analysis are stated in [evaluation/policies](evaluation/policies), and a policy administration and storage point (PASP) distributes them to the PDP as described below.
-Please note that, if you do not use the same MAC and IP addresses as we did, you have to replace the addresses accordingly. The same applies for the commands within the [Makefile](https://github.com/gstuer/RTS-ABAC/tree/main/Makefile).
-The pre-configured data plane of the performance analysis uses the following configuration (Hostname<IP, MAC, RTS-ABAC Role>):
-
-**Lingonberry**<None, 2c:cf:67:a8:51:24, Active Entity> UDP--> **Strawberry**<192.168.0.60, Not relevant, Policy Enforcement Point (PEP)> RTS-ABAC--> **Cranberry**<192.168.0.61, Not relevant, Policy Enforcement Point (PEP)> UDP--> **Gooseberry**<None, 2c:cf:67:a8:51:7e, Passive Entity> (and vice-versa!)
-
-Additionally, a policy decision point (PDP) needs to be deployed (**Huckleberry**<192.168.0.64, Not relevant, PDP>) and connected via Ethernet to **Strawberry** and **Cranberry**.
+The performance analysis of the manuscript (Section 4.1) comprises four experiments, which the scripts in [evaluation/experiments](evaluation/experiments) run from a workstation on five [Raspberry Pi 5 8GB](https://www.raspberrypi.com/products/raspberry-pi-5), interconnected via Ethernet.
+The testbed, the procedure of each experiment, and remarks on each campaign are described in [evaluation/README.md](evaluation/README.md).
+If you do not use the same IP and MAC addresses as we did, replace them at the top of [evaluation/experiments/testbed.py](evaluation/experiments/testbed.py).
 
 ### Results
-You can find the latest results of the RTS-ABAC performance analysis [here](https://github.com/gstuer/RTS-ABAC/tree/main/evaluation/rtt-estimation/results/rts-abac).
-Each run of the performance analysis is represented by a result file in the JSON format.
+The results in the manuscript are from the following campaigns, whose directories also contain the policy and attribute documents, the logs of all components, and the round-trip times of all measured exchanges:
+
+| Experiment | Manuscript | Results |
+|---|---|---|
+| D: Enforcement overhead | Table 3 | [evaluation/results/2026-11-29_18-31/D](evaluation/results/2026-11-29_18-31/D) |
+| B: Decisions per flow and flows per DEP | Section 4.1, "Enforcement Overhead" | [evaluation/results/2026-11-29_10-55/B](evaluation/results/2026-11-29_10-55/B) |
+| C: Throughput bounds | Table 4 | [evaluation/results/2026-11-29_10-55/C](evaluation/results/2026-11-29_10-55/C) |
+| A: Access request, session initialization, and verification overhead | Table 5 | [evaluation/results/2026-11-29_10-55/A](evaluation/results/2026-11-29_10-55/A) |
+
+The `summary.json` of each experiment states the values as used in the manuscript.
+The other campaigns in [evaluation/results](evaluation/results) are earlier repetitions, and [evaluation/rtt-estimation/results](evaluation/rtt-estimation/results) holds the results of earlier versions of the manuscript. The `performance_analysis_*` targets of the [Makefile](Makefile) also belong to these earlier versions.
+Each run of the RTT benchmark is represented by a result file in the JSON format.
 #### Result File Layout
 ```json
 {
