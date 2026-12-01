@@ -76,10 +76,11 @@ Each experiment directory contains:
 | `iperf/` (C) | iperf3 result documents including the server output |
 | `cpu/` (D) | Clock, temperature, and throttling state of all Raspberry Pi every 5 s, one file per configuration and host (`<label>-<host>.log`) |
 
-The RTT benchmark `ActiveEntity.py <destination> <port> <readings> <label> <inter-message timeout> <receive timeout>
-[<pause>]` sends five initial messages, which are not measured, and then `readings` sequential exchanges; it writes
+The RTT benchmark `ActiveEntity.py <destination> <port> <readings> <label> [<wait> [<receive timeout> [<pause>]]]`
+sends five initial messages, which are not measured, waits `<wait>` seconds (0 in all experiments), and then performs
+`readings` sequential exchanges with a pause of `<pause>` seconds between two of them (default 0); it writes
 `<label>.json` (layout in the main README). An exchange whose reply does not arrive within the receive timeout
-counts as lost.
+(default 5 s) counts as lost.
 
 ## Experiments
 
@@ -219,6 +220,16 @@ completed without failure. The results of B, A, and C in the manuscript are from
   delayed in all configurations except None, e.g. HMAC number 69057 by 6.10 ms and NoOp number 19528 by 25.2 ms.
 - **B:** three exchanges exceed 6 ms, one at k = 1 (23.0 ms) and two at n = 250 (at most 39.8 ms); all other exchanges
   are within 6 ms.
+- **A:** the steady-state baselines of the static configurations are elevated and vary within their run (medians 0.886
+  to 1.067 ms, up to 1.27 ms over the first 500 exchanges), as each of them directly follows the restart of the
+  components and the warm-up of the PDP. The baselines of the dynamic configurations, measured about 25 min later, are
+  stable at 0.871 to 0.872 ms. The cause is not identified; up to then, the DEPs had processed fewer exchanges than
+  the 2 x 10000 that warm them up in D. As the overhead is the RTT of a first exchange minus the median of its
+  baseline, the static overheads in Table 5 are up to 0.2 ms lower than with a settled baseline of 0.87 ms (median
+  without verification 2.41 instead of 2.21 ms). The comparisons in the manuscript are not affected: the first
+  exchanges themselves are faster with dynamic than with static policies in all four verification settings (median
+  without verification 3.01 instead of 3.28 ms), and the statements on first exchanges within 6 ms rely on their RTTs
+  rather than on the overheads.
 - **C:** at 4000 and 4800 frames/s, 4 of the 20 runs with RTS-ABAC and 2 of the 10 forwarding runs lose a burst of 34 to
   483 frames, most of them together with a single concurrent exchange of 22 to 36 ms; the losses do not depend on the
   rate (the forwarding baseline sustains 40600 frames/s), i.e. they result from sporadic stalls in the testbed whose
