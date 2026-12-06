@@ -16,6 +16,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Tests the reception of access control messages. The handler receives into one buffer, which must not affect the
@@ -82,12 +83,53 @@ public class AccessControlMessageIngressHandlerTest {
             }
         }
 
-        // The messages are handled by a thread each, so that their order is not defined
+        // The messages are handled by several threads, so that their order is not defined
         Set<Object> receivedPayloads = new java.util.HashSet<>();
         for (int index = 0; index < payloads.size(); index++) {
             AccessControlMessage<?> message = received.poll(TIMEOUT_SECONDS, TimeUnit.SECONDS);
             receivedPayloads.add(message.getPayload());
         }
         assertEquals(payloads.stream().collect(Collectors.toSet()), receivedPayloads);
+    }
+
+    /**
+     * The messages are handled by a fixed number of threads rather than by a new thread per message: at most one
+     * thread per available processor, plus the receiving thread, which handles a message itself if the queue is full.
+     */
+    @Test
+    public void testMessagesAreHandledByBoundedNumberOfThreads() throws Exception {
+        InetAddress host = InetAddress.getLoopbackAddress();
+        int port;
+        try (DatagramSocket probe = new DatagramSocket(0)) {
+            port = probe.getLocalPort();
+        }
+        BlockingQueue<AccessControlMessage<?>> received = new LinkedBlockingQueue<>();
+        Set<Thread> handlingThreads = java.util.concurrent.ConcurrentHashMap.newKeySet();
+        Thread handler = new Thread(new AccessControlMessageIngressHandler(port, message -> {
+            handlingThreads.add(Thread.currentThread());
+            received.offer(message);
+        })::open);
+        handler.setDaemon(true);
+        handler.start();
+        Thread.sleep(200);
+
+        JsonProcessor jsonProcessor = new JsonProcessor();
+        int messages = 500;
+        try (DatagramSocket sender = new DatagramSocket()) {
+            for (int index = 0; index < messages; index++) {
+                byte[] data = jsonProcessor.serialize(new KeyExchangeRequestMessage(host, null, "algorithm-" + index));
+                sender.send(new DatagramPacket(data, data.length, host, port));
+                if (index % 50 == 0) {
+                    // Paced sending, so that the loopback socket does not drop datagrams
+                    Thread.sleep(5);
+                }
+            }
+        }
+
+        for (int index = 0; index < messages; index++) {
+            received.poll(TIMEOUT_SECONDS, TimeUnit.SECONDS);
+        }
+        assertTrue(handlingThreads.size() <= Runtime.getRuntime().availableProcessors() + 1,
+                "Handled by " + handlingThreads.size() + " threads");
     }
 }
