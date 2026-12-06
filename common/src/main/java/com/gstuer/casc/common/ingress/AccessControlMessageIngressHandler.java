@@ -35,7 +35,8 @@ public class AccessControlMessageIngressHandler extends IngressHandler<AccessCon
             TimeUnit.SECONDS, new ArrayBlockingQueue<>(MAX_QUEUED_MESSAGES),
             AccessControlMessageIngressHandler::newDaemonThread, new ThreadPoolExecutor.CallerRunsPolicy());
     private final int port;
-    private DatagramSocket socket;
+    // Set by the thread receiving in open() and closed by the thread calling close()
+    private volatile DatagramSocket socket;
 
     public AccessControlMessageIngressHandler(int port, Consumer<AccessControlMessage<?>> messageConsumer) {
         this(null, port, messageConsumer);
@@ -61,6 +62,7 @@ public class AccessControlMessageIngressHandler extends IngressHandler<AccessCon
         DatagramSocket socket;
         try {
             socket = new DatagramSocket(new InetSocketAddress(this.bindAddress, port));
+            this.socket = socket;
             // The buffer is reused, as each datagram is copied out of it before the next one is received. An allocation
             // per datagram would occupy the garbage collector at the rate of the protected data frames.
             byte[] buffer = new byte[MAX_DATAGRAM_SIZE];
@@ -80,6 +82,10 @@ public class AccessControlMessageIngressHandler extends IngressHandler<AccessCon
                 });
             }
         } catch (IOException exception) {
+            // A socket closed by close() ends the reception as intended
+            if (this.socket != null && this.socket.isClosed()) {
+                return;
+            }
             System.err.println("[Ingress ACM] Binding socket failed: " + exception.getMessage());
             throw new IllegalStateException(exception);
         } finally {
@@ -89,8 +95,11 @@ public class AccessControlMessageIngressHandler extends IngressHandler<AccessCon
 
     @Override
     public void close() {
+        DatagramSocket socket = this.socket;
+        if (socket != null) {
+            socket.close();
+        }
         this.handlers.shutdownNow();
-        this.socket.close();
     }
 
     private static Thread newDaemonThread(Runnable runnable) {

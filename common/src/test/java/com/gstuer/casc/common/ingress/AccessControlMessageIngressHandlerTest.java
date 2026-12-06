@@ -13,9 +13,12 @@ import java.util.Set;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -131,5 +134,46 @@ public class AccessControlMessageIngressHandlerTest {
         }
         assertTrue(handlingThreads.size() <= Runtime.getRuntime().availableProcessors() + 1,
                 "Handled by " + handlingThreads.size() + " threads");
+    }
+
+    /**
+     * Closing the handler ends its reception: open() returns without an exception, and the port is free again.
+     */
+    @Test
+    public void testCloseEndsReception() throws Exception {
+        int port;
+        try (DatagramSocket probe = new DatagramSocket(0)) {
+            port = probe.getLocalPort();
+        }
+        AccessControlMessageIngressHandler handler = new AccessControlMessageIngressHandler(port, message -> {
+        });
+        AtomicReference<Throwable> failure = new AtomicReference<>();
+        Thread receiver = new Thread(() -> {
+            try {
+                handler.open();
+            } catch (Throwable throwable) {
+                failure.set(throwable);
+            }
+        });
+        receiver.setDaemon(true);
+        receiver.start();
+        Thread.sleep(200);
+
+        handler.close();
+        receiver.join(TimeUnit.SECONDS.toMillis(TIMEOUT_SECONDS));
+        assertFalse(receiver.isAlive());
+        assertNull(failure.get());
+        try (DatagramSocket rebound = new DatagramSocket(port)) {
+            assertTrue(rebound.isBound());
+        }
+    }
+
+    /**
+     * A handler that was never opened can be closed.
+     */
+    @Test
+    public void testCloseWithoutOpen() {
+        new AccessControlMessageIngressHandler(0, message -> {
+        }).close();
     }
 }
