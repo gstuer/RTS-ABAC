@@ -11,29 +11,23 @@ import java.net.DatagramPacket;
 import java.net.DatagramSocket;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
-import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.ThreadPoolExecutor;
-import java.util.concurrent.TimeUnit;
+import java.util.concurrent.Executors;
 import java.util.function.Consumer;
 
 public class AccessControlMessageIngressHandler extends IngressHandler<AccessControlMessage<?>> {
     private static final int MAX_DATAGRAM_SIZE = 65535;
-    private static final int HANDLER_THREADS = Runtime.getRuntime().availableProcessors();
-    private static final int MAX_QUEUED_MESSAGES = 1024;
 
     private final InetAddress bindAddress;
     // A processor constructs its type adapters once, which is too expensive to be done per message. It is shared by
     // the threads handling the messages, as it holds no state that depends on a message.
     private final JsonProcessor jsonProcessor = new JsonProcessor();
-    // The received messages are handled by a fixed number of threads, one per processor available to the JVM, as
-    // starting a thread per message would cost processor time at the rate of the protected data frames. If all threads
-    // are busy and MAX_QUEUED_MESSAGES messages wait, the receiving thread handles the next message itself
-    // (CallerRunsPolicy). Meanwhile, further datagrams wait in the receive buffer of the socket, which drops them once
-    // it is full, as before.
-    private final ExecutorService handlers = new ThreadPoolExecutor(HANDLER_THREADS, HANDLER_THREADS, 0,
-            TimeUnit.SECONDS, new ArrayBlockingQueue<>(MAX_QUEUED_MESSAGES),
-            AccessControlMessageIngressHandler::newDaemonThread, new ThreadPoolExecutor.CallerRunsPolicy());
+    // The received messages are handled by the threads of a cached pool, as starting a thread per message would cost
+    // processor time at the rate of the protected data frames. A message is handed to an idle thread of the pool, or to
+    // a new thread if all of them are busy, e.g. while waiting for the key of a sender, whose key exchange message
+    // then gets a thread of its own. A thread that stays idle for 60 s ends.
+    private final ExecutorService handlers = Executors.newCachedThreadPool(
+            AccessControlMessageIngressHandler::newDaemonThread);
     private final int port;
     // Set by the thread receiving in open() and closed by the thread calling close()
     private volatile DatagramSocket socket;
@@ -72,14 +66,7 @@ public class AccessControlMessageIngressHandler extends IngressHandler<AccessCon
 
                 // Remove "empty" bytes from buffer to avoid deserialization issues
                 datagram.setData(new DataInputStream(new ByteArrayInputStream(datagram.getData(), datagram.getOffset(), datagram.getLength())).readAllBytes());
-                this.handlers.execute(() -> {
-                    // The receiving thread may run this task itself, so that an exception must not end the reception
-                    try {
-                        this.handle(datagram);
-                    } catch (RuntimeException exception) {
-                        exception.printStackTrace();
-                    }
-                });
+                this.handlers.execute(() -> this.handle(datagram));
             }
         } catch (IOException exception) {
             // A socket closed by close() ends the reception as intended

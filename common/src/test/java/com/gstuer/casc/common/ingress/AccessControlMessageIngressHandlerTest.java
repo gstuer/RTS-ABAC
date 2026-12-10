@@ -11,8 +11,10 @@ import java.net.InetAddress;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 
@@ -96,11 +98,11 @@ public class AccessControlMessageIngressHandlerTest {
     }
 
     /**
-     * The messages are handled by a fixed number of threads rather than by a new thread per message: at most one
-     * thread per available processor, plus the receiving thread, which handles a message itself if the queue is full.
+     * The messages are handled by reused threads rather than by a new thread per message: sent one by one, 500
+     * messages need only a few threads.
      */
     @Test
-    public void testMessagesAreHandledByBoundedNumberOfThreads() throws Exception {
+    public void testHandlingThreadsAreReused() throws Exception {
         InetAddress host = InetAddress.getLoopbackAddress();
         int port;
         try (DatagramSocket probe = new DatagramSocket(0)) {
@@ -122,18 +124,60 @@ public class AccessControlMessageIngressHandlerTest {
             for (int index = 0; index < messages; index++) {
                 byte[] data = jsonProcessor.serialize(new KeyExchangeRequestMessage(host, null, "algorithm-" + index));
                 sender.send(new DatagramPacket(data, data.length, host, port));
-                if (index % 50 == 0) {
-                    // Paced sending, so that the loopback socket does not drop datagrams
-                    Thread.sleep(5);
-                }
+                Thread.sleep(1);
             }
         }
 
         for (int index = 0; index < messages; index++) {
             received.poll(TIMEOUT_SECONDS, TimeUnit.SECONDS);
         }
-        assertTrue(handlingThreads.size() <= Runtime.getRuntime().availableProcessors() + 1,
-                "Handled by " + handlingThreads.size() + " threads");
+        assertTrue(handlingThreads.size() <= 50, "Handled by " + handlingThreads.size() + " threads");
+    }
+
+    /**
+     * A message whose handling waits for a later message, e.g. for the key exchange message of its sender, must not
+     * keep that later message from being handled.
+     */
+    @Test
+    public void testWaitingMessagesDoNotBlockLaterMessages() throws Exception {
+        InetAddress host = InetAddress.getLoopbackAddress();
+        int port;
+        try (DatagramSocket probe = new DatagramSocket(0)) {
+            port = probe.getLocalPort();
+        }
+        int waiting = 20;
+        CountDownLatch key = new CountDownLatch(1);
+        CountDownLatch handled = new CountDownLatch(waiting);
+        AtomicInteger timedOut = new AtomicInteger();
+        Thread handler = new Thread(new AccessControlMessageIngressHandler(port, message -> {
+            if ("key".equals(message.getPayload())) {
+                key.countDown();
+                return;
+            }
+            try {
+                if (!key.await(TIMEOUT_SECONDS, TimeUnit.SECONDS)) {
+                    timedOut.incrementAndGet();
+                }
+            } catch (InterruptedException exception) {
+                Thread.currentThread().interrupt();
+            }
+            handled.countDown();
+        })::open);
+        handler.setDaemon(true);
+        handler.start();
+        Thread.sleep(200);
+
+        JsonProcessor jsonProcessor = new JsonProcessor();
+        try (DatagramSocket sender = new DatagramSocket()) {
+            for (int index = 0; index <= waiting; index++) {
+                String payload = index < waiting ? "waiting-" + index : "key";
+                byte[] data = jsonProcessor.serialize(new KeyExchangeRequestMessage(host, null, payload));
+                sender.send(new DatagramPacket(data, data.length, host, port));
+            }
+        }
+
+        assertTrue(handled.await(2, TimeUnit.SECONDS), "Waiting messages not handled within 2 s");
+        assertEquals(0, timedOut.get());
     }
 
     /**
