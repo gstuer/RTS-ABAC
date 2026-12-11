@@ -35,8 +35,14 @@ at priority 99 on the cores 1-3 (`sudo chrt -r 99 taskset -c 1-3`), as core 0 ha
 interfaces (see "Running the Components" in the main README). The runner sets the CPU frequency governor of all
 cores of all five Raspberry Pi to `performance`, i.e. a fixed clock of 2.4 GHz, at each start of the components, and
 restores the default `ondemand` at the end of each experiment (`Testbed.set_governor`, not persistent). The
-campaigns up to `2026-11-29_08-39` ran with `ondemand`, which varies the clock between 1.5 and 2.4 GHz. The
-workstation reaches the entities through the SSH bypass of the DEPs, i.e. only while the DEPs run.
+campaigns up to `2026-11-29_08-39` ran with `ondemand`, which varies the clock between 1.5 and 2.4 GHz. The runner
+also switches off the generic receive offload (GRO) of both interfaces of both DEPs before it starts them, and
+switches it on again at the end of each experiment (`Testbed.set_receive_offload`, not persistent), as the DEPs
+cannot forward the TCP segments that the kernel merges. The campaigns up to `2026-12-11` ran with GRO: their UDP
+load was not merged (`rx-udp-gro-forwarding` is off), but TCP connections through the DEPs, e.g. SSH to the entities
+and the control connection of iperf3, lost merged segments, which probably caused the delays of about two to four
+minutes in some runs. The workstation reaches the entities through the SSH bypass of the DEPs, i.e. only while the
+DEPs run.
 
 ## Running a Campaign
 
@@ -55,7 +61,8 @@ Options: `--only=D,B,A,C` runs a subset, `--dry` runs shortened versions (into `
    `environment.txt` and `environment.diff`;
 3. runs the experiments D, B, A, and C, each as a process of its own with a timeout (D 3 h, B 2 h, A 5 h, C 5 h),
    so that a failing experiment does not prevent the following ones;
-4. stops all components and entities, restores the default governor, and removes the additional addresses.
+4. stops all components and entities, restores the default governor and receive offload, and removes the additional
+   addresses.
 
 A full campaign takes about 7.8 h. Each experiment can also be run on its own:
 `python3 exp_<x>.py <output directory> [--dry]`.

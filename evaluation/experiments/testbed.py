@@ -21,6 +21,10 @@ LINGON, GOOSE = "2c:cf:67:a8:51:24", "2c:cf:67:a8:51:7e"
 RT = "sudo chrt -r 99 taskset -c 1-3"
 # CPU frequency governor during the measurements; the default governor of the Raspberry Pi OS is restored afterwards
 GOVERNOR, DEFAULT_GOVERNOR = "performance", "ondemand"
+# Generic receive offload (GRO) of both interfaces of the DEPs during the measurements: with GRO, the kernel merges
+# received TCP segments into packets that exceed the MTU, which a DEP cannot forward. The default of the Raspberry Pi OS
+# is restored afterwards.
+RECEIVE_OFFLOAD, DEFAULT_RECEIVE_OFFLOAD = "off", "on"
 SSH = ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=8"]
 SCP = ["scp", "-q", "-o", "BatchMode=yes"]
 CRYPTO = {"None": "NoOperation", "NoOp": "NoOperation", "HMAC": "HmacSHA512/256", "Ed25519": "Ed25519",
@@ -164,6 +168,8 @@ class Testbed:
             if verifier:
                 self.launch(HUCK, "pdp.jar %s --pasp %s --bind %s" % (crypto, PASP, VERIFIER), "pdp-verifier.log")
             time.sleep(6)
+        # Before the DEPs start, so that they never capture merged packets
+        self.set_receive_offload(RECEIVE_OFFLOAD, required=True)
         for host in (DEP1, DEP2):
             self.launch(host, "pep.jar -i eth0 -s eth1 --authorization %s %s %s %s"
                         % (PDP, crypto, "-f" if forward else "", dep_arguments), "pep.log")
@@ -195,6 +201,7 @@ class Testbed:
             self.collect_logs()
             self.set_governor(DEFAULT_GOVERNOR, required=False)
             self.stop_components()
+            self.set_receive_offload(DEFAULT_RECEIVE_OFFLOAD, required=False)
             self.aliases(False)
 
     def set_governor(self, governor, required):
@@ -208,6 +215,21 @@ class Testbed:
                 self.log("governor of", host, "set to", state[-1], "|", state[0].split(" ", 1)[1])
             if required and (not state or state[-1] != governor):
                 raise RuntimeError("governor of %s is %r instead of %s" % (host, state[-1] if state else None, governor))
+
+    def set_receive_offload(self, state, required):
+        """Switches the generic receive offload (GRO) of both interfaces of both DEPs on or off (not persistent) and
+        logs each change. If required, an interface whose offload differs afterwards aborts the configuration."""
+        for host in (DEP1, DEP2):
+            for interface in ("eth0", "eth1"):
+                query = r"sudo ethtool -k %s | sed -n 's/^generic-receive-offload: \([a-z]*\).*/\1/p'" % interface
+                lines = self.pi(host, "s=$(%s); [ \"$s\" != %s ] &&"
+                                      " { sudo ethtool -K %s gro %s; echo changed from $s; }; %s"
+                                % (query, state, interface, state, query)).splitlines()
+                if lines and lines[0].startswith("changed"):
+                    self.log("receive offload of", host, interface, "set to", lines[-1], "|", lines[0])
+                if required and (not lines or lines[-1] != state):
+                    raise RuntimeError("receive offload of %s %s is %r instead of %s"
+                                       % (host, interface, lines[-1] if lines else None, state))
 
     # -- measurements ---------------------------------------------------------------------------------------------
     def rtt(self, label, readings, pause=0.0, receive_timeout=5.0, per_exchange=0.002, port=8000):

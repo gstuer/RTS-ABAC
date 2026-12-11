@@ -84,6 +84,8 @@ public class App {
             System.err.println("Setting up interfaces failed: " + exception.getMessage());
             return;
         }
+        ReceiveOffloadCheck.warnIfMerging(insecureNetworkInterface.getName());
+        ReceiveOffloadCheck.warnIfMerging(secureNetworkInterface.getName());
 
         // Parse authorization authority (PDP) address from command line arguments
         InetAddress authorizationAuthority;
