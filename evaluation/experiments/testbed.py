@@ -182,6 +182,8 @@ class Testbed:
             subprocess.run("%s %s/evaluation/rtt-estimation/*.py %s/evaluation/flow-generator/FlowGenerator.py pi@%s%s:rtt-estimation/"
                            % (" ".join(SCP), REPOSITORY, REPOSITORY, NET, host), shell=True, timeout=60)
         self.put(EXPERIMENTS / "sniff.py", HUCK, "sniff.py")
+        for host in (DEP1, DEP2):
+            self.put(EXPERIMENTS / "counters.py", host, "counters.py")
 
     def start_passive(self, port=8000):
         self.pi(PASSIVE, "sudo pkill -f '[P]assiveEntity'; true")

@@ -74,6 +74,7 @@ Each experiment directory contains:
 | `logs/<configuration>/` | Logs of both DEPs (`dep1-pep.log`, `dep2-pep.log`), PDP, verifying PDP, PASP, and AASP; each line starts with the Unix time at which it was written |
 | `captures/` (A, B) | Packets of the access control protocol at huckleberry: time stamp of the kernel, direction, addresses, ports, and length |
 | `iperf/` (C) | iperf3 result documents including the server output |
+| `counters/` (C) | CPU times, UDP counters, and packet counters of the DEPs before, during, and after each iperf3 run, and the frame lengths of the calibration |
 | `cpu/` (D) | Clock, temperature, and throttling state of all Raspberry Pi every 5 s, one file per configuration and host (`<label>-<host>.log`) |
 
 The RTT benchmark `ActiveEntity.py <destination> <port> <readings> <label> [<wait> [<receive timeout> [<pause>]]]`
@@ -151,7 +152,8 @@ session initialization per direction, with and without access decision verificat
 
 ### C: Throughput Bounds (Table 4)
 
-Question: which frame rate do the DEPs sustain, and how does load affect the latency of a concurrent exchange?
+Question: which frame rate and bandwidth do the DEPs sustain, what limits them, and how does load affect the latency
+of a concurrent exchange?
 
 - Variants: static policies (valid for 2 h) with HMAC (`static`) and with NoOp authentication (`static-noop`),
   dynamic policies (validity 5 s, refresh 1 s) with HMAC (`dynamic`), and the DEPs forwarding all frames as a
@@ -174,16 +176,37 @@ Question: which frame rate do the DEPs sustain, and how does load affect the lat
 - Pause: each run that is not sustained is followed by a pause of 70 s. An overloaded DEP starts additional threads
   in its cached thread pool, which end only after 60 s idle. `run.log` records the thread counts of the JVMs before
   and after each pause.
+- Calibration: after the warm-up, the active entity sends 5000 frames/s for 20 s without the RTT benchmark, and DEP 1
+  records the lengths of 1000 whole frames it sends to DEP 2 (forwarding: to the passive entity). They give the bytes
+  and IP packets per frame on the link between the DEPs, i.e. the overhead of the encapsulation, and the frame rate
+  that fills this link of 1 Gbit/s, counting 24 B per packet beyond the frame (frame check sequence, preamble, and
+  inter-frame gap). The byte counters of the interfaces are not used, as they count the same frames differently: DEP 2
+  (`eth0`, received) leaves out the Ethernet header, and DEP 1 (`eth0`, sent) counts a few bytes more than the frame.
 - Bandwidth test: after the ladder, iperf3 sends for 30 s without a rate limit (`-b 0`) and without the concurrent
   RTT benchmark. The received throughput is what the DEPs deliver under overload. `--bandwidth-only` runs only the
-  warm-up and this test.
-- Results (`summary.json`): per variant, the highest rate the search passed (`ladder_maximum`) and the maximum
-  (`maximum`). Per run (`runs`), the lost and sent datagrams, the loss in %, whether it was sustained, and the
-  median, 99th percentile, maximum, and number within 6 ms of the concurrent exchanges. For the bandwidth test
-  (`bandwidth`), the sent and received throughput of the UDP payload in Mbit/s and in frames/s, and the loss in %.
+  warm-up, the calibration, and this test.
+- Counters: during each iperf3 run, a helper (`counters.py`) on core 0 of both DEPs reads the CPU times, the UDP
+  counters, and the packet counters of the interfaces only on request: before the run, at the start and at the end of
+  its steady part, and after it. The steady part begins 5 s after DEP 1 received the first datagram of the load and
+  ends 5 s before the load ends (a quarter of the run each in runs shorter than 20 s, e.g. with `--dry`). The CPU load
+  and the packet rates are taken over the steady part, and the drops at the UDP receive buffer (`RcvbufErrors`) over
+  the whole run. Sampling every second instead appeared to lower the throughput of forwarding DEPs under overload
+  (bandwidth test at 1472 B: 398 to 508 Mbit/s in three runs with sampling, 661 and 838 Mbit/s in two runs without).
+- Results (`summary.json`): per variant, the payload length (`length`), the calibration (`calibration`: bytes of a
+  load frame, bytes and IP packets per frame on the link between the DEPs, and the frame rate that fills this link),
+  the highest rate the search passed (`ladder_maximum`), the maximum (`maximum`), the maximum in Mbit/s of the UDP
+  payload and of the frames with their headers (`maximum_payload_mbps`, `maximum_frame_mbps`), and the share of the
+  link between the DEPs it occupies (`dep_link_utilization`). Per run (`runs`), the lost and sent datagrams, the loss
+  in %, whether it was sustained, the median, 99th percentile, maximum, and number within 6 ms of the concurrent
+  exchanges, and the counters of both DEPs (`dep1`, `dep2`: CPU load per core in %, received UDP datagrams/s, drops at
+  the UDP receive buffer, and packets/s per interface). For the bandwidth test (`bandwidth`), the sent and received
+  throughput of the UDP payload in Mbit/s and in frames/s, the loss in %, the counters of both DEPs, and the share of
+  the link between the DEPs that the frames sent by DEP 1 occupy.
 - Files: `iperf/c_<variant>_<rate>_<run>.json` and `c_<variant>_<rate>_<run>_rtt.json`, where `<run>` is `warmup`,
-  `search`, `retry`, or `max0` to `max4`, and `iperf/c_<variant>_bandwidth.json`.
-- Duration: about 2.9 h for the four variants with a cached thread pool in the DEPs (without the bandwidth test).
+  `search`, `retry`, or `max0` to `max4`, `iperf/c_<variant>_calibration.json` and `iperf/c_<variant>_bandwidth.json`,
+  and the output of the helpers of each run in `counters/<label>-<host>.txt` with `<host>` one of `dep1` and `dep2`.
+- Duration: about 2.9 h for the four variants with a cached thread pool in the DEPs (without the calibration and the
+  bandwidth test).
 
 Table 4 of the manuscript (`results/2026-11-29_10-55/C`) was measured with the previous procedure (revision
 `dcda38a`): HMAC only, without `static-noop`; a discarded run at 4000 frames/s; runs of 60 s at 600, 1200, 1800,

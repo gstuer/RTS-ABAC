@@ -17,7 +17,7 @@ from testbed import Testbed, REPOSITORY, EXPERIMENTS, NET, DEP1, DEP2, HUCK, ACT
 
 # Experiment, script, timeout in seconds of a full and of a dry run
 EXPERIMENTS_ORDER = [("D", "exp_d.py", 3 * 3600, 1800), ("B", "exp_b.py", 2 * 3600, 1800),
-                     ("A", "exp_a.py", 5 * 3600, 2400), ("C", "exp_c.py", 5 * 3600, 2400)]
+                     ("A", "exp_a.py", 5 * 3600, 2400), ("C", "exp_c.py", 5 * 3600, 3600)]
 JARS = [("pep", (DEP1, DEP2)), ("pdp", (HUCK,)), ("pasp", (HUCK,)), ("aasp", (HUCK,))]
 
 
