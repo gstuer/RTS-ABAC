@@ -190,6 +190,18 @@ class Testbed:
             subprocess.run("%s %s/evaluation/rtt-estimation/*.py %s/evaluation/flow-generator/FlowGenerator.py pi@%s%s:rtt-estimation/"
                            % (" ".join(SCP), REPOSITORY, REPOSITORY, NET, host), shell=True, timeout=60)
         self.put(EXPERIMENTS / "sniff.py", HUCK, "sniff.py")
+        # The helper of experiment C. Its copy is repeated, as an SSH connection to a DEP failed once right after the
+        # start of the DEPs, which ended the variant.
+        for host in (DEP1, DEP2):
+            for attempt in range(3):
+                try:
+                    self.put(EXPERIMENTS / "counters.py", host, "counters.py")
+                    break
+                except subprocess.SubprocessError as exception:
+                    if attempt == 2:
+                        raise
+                    self.log("copy of counters.py to", host, "failed, repeated in 5 s:", repr(exception))
+                    time.sleep(5)
 
     def start_passive(self, port=8000):
         self.pi(PASSIVE, "sudo pkill -f '[P]assiveEntity'; true")
