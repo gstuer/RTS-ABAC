@@ -11,6 +11,8 @@ import java.net.DatagramPacket;
 import java.net.DatagramSocket;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.function.Consumer;
 
 public class AccessControlMessageIngressHandler extends IngressHandler<AccessControlMessage<?>> {
@@ -20,8 +22,15 @@ public class AccessControlMessageIngressHandler extends IngressHandler<AccessCon
     // A processor constructs its type adapters once, which is too expensive to be done per message. It is shared by
     // the threads handling the messages, as it holds no state that depends on a message.
     private final JsonProcessor jsonProcessor = new JsonProcessor();
+    // The received messages are handled by the threads of a cached pool, as starting a thread per message would cost
+    // processor time at the rate of the protected data frames. A message is handed to an idle thread of the pool, or to
+    // a new thread if all of them are busy, e.g. while waiting for the key of a sender, whose key exchange message
+    // then gets a thread of its own. A thread that stays idle for 60 s ends.
+    private final ExecutorService handlers = Executors.newCachedThreadPool(
+            AccessControlMessageIngressHandler::newDaemonThread);
     private final int port;
-    private DatagramSocket socket;
+    // Set by the thread receiving in open() and closed by the thread calling close()
+    private volatile DatagramSocket socket;
 
     public AccessControlMessageIngressHandler(int port, Consumer<AccessControlMessage<?>> messageConsumer) {
         this(null, port, messageConsumer);
@@ -47,6 +56,7 @@ public class AccessControlMessageIngressHandler extends IngressHandler<AccessCon
         DatagramSocket socket;
         try {
             socket = new DatagramSocket(new InetSocketAddress(this.bindAddress, port));
+            this.socket = socket;
             // The buffer is reused, as each datagram is copied out of it before the next one is received. An allocation
             // per datagram would occupy the garbage collector at the rate of the protected data frames.
             byte[] buffer = new byte[MAX_DATAGRAM_SIZE];
@@ -56,9 +66,13 @@ public class AccessControlMessageIngressHandler extends IngressHandler<AccessCon
 
                 // Remove "empty" bytes from buffer to avoid deserialization issues
                 datagram.setData(new DataInputStream(new ByteArrayInputStream(datagram.getData(), datagram.getOffset(), datagram.getLength())).readAllBytes());
-                new Thread(() -> this.handle(datagram)).start();
+                this.handlers.execute(() -> this.handle(datagram));
             }
         } catch (IOException exception) {
+            // A socket closed by close() ends the reception as intended
+            if (this.socket != null && this.socket.isClosed()) {
+                return;
+            }
             System.err.println("[Ingress ACM] Binding socket failed: " + exception.getMessage());
             throw new IllegalStateException(exception);
         } finally {
@@ -68,7 +82,18 @@ public class AccessControlMessageIngressHandler extends IngressHandler<AccessCon
 
     @Override
     public void close() {
-        this.socket.close();
+        DatagramSocket socket = this.socket;
+        if (socket != null) {
+            socket.close();
+        }
+        this.handlers.shutdownNow();
+    }
+
+    private static Thread newDaemonThread(Runnable runnable) {
+        // Idle handler threads must not keep the JVM alive
+        Thread thread = new Thread(runnable);
+        thread.setDaemon(true);
+        return thread;
     }
 
     protected void handle(DatagramPacket datagram) {

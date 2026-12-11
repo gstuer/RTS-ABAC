@@ -153,20 +153,43 @@ session initialization per direction, with and without access decision verificat
 
 Question: which frame rate do the DEPs sustain, and how does load affect the latency of a concurrent exchange?
 
-- HMAC authentication. Variants: static policies (valid for 2 h), dynamic policies (validity 5 s, refresh 1 s), and
-  the DEPs forwarding all frames as a baseline.
-- Load: iperf3 sends UDP datagrams of 150 B from the active to the passive entity at a fixed rate for 60 s (client
-  and server with RR 99 on the cores 1-3). Concurrently, the RTT benchmark measures a second flow with 5000
-  exchanges 10 ms apart.
-- Ladder: a discarded run at 4000 frames/s, then 600, 1200, 1800, 2400, 3000, 4000, 4800, then steps of 1000 until a
-  run is not sustained (cap 40000), then steps of 200 from the last sustained rate. A run is sustained if iperf3 sent
-  at least 98 % of the datagrams and at most 0.1 % were lost.
-- Repetitions: five runs each at 4000 and 4800 frames/s (80 samples per cycle at 50 and 60 Hz) and at the highest
-  sustained rate of the ladder; the maximum is the highest rate at which all five runs are sustained, stepping down by
-  200 if one fails.
-- Results (`summary.json`): per run the lost and sent datagrams, the loss in %, whether it was sustained, and the
-  median, 99th percentile, maximum, and number within 6 ms of the concurrent exchanges.
-- Files: `iperf/c_<variant>_<rate>_<run>.json`, `c_<variant>_<rate>_<run>_rtt.json`.
+- Variants: static policies (valid for 2 h) with HMAC (`static`) and with NoOp authentication (`static-noop`),
+  dynamic policies (validity 5 s, refresh 1 s) with HMAC (`dynamic`), and the DEPs forwarding all frames as a
+  baseline (`forwarding`). `--variants=<variant>,...` selects some of them.
+- Load: iperf3 sends UDP datagrams of 150 B from the active to the passive entity at a fixed rate (client and server
+  with RR 99 on the cores 1-3). `--length=<bytes>` sets another length, e.g. 1472 B, the largest one whose frame fits
+  the MTU of 1500 B. Concurrently, the RTT benchmark measures a second flow with exchanges 10 ms apart (2500 per run
+  of 30 s, 5000 per run of 60 s). A run is sustained if iperf3 sent at least 98 % of the datagrams and at most
+  0.1 % were lost.
+- Warm-up: discarded runs of 60 s each at 2000, 4000, 6000, and 8000 frames/s. A single run at 4000 frames/s was not
+  enough: afterwards, the DEP without a thread pool lost 2.1 % and 1.1 % at 10000 frames/s, but sustained
+  9800 frames/s shortly after.
+- Search: runs of 30 s in steps of 10000 frames/s from 10000 (cap 150000) until a run is not sustained, then
+  bisection between the last sustained and the first failed rate, rounded to 200, until both are 200 apart. A
+  search run that is not sustained is repeated once, and the rate counts as failed only if the repetition fails as
+  well.
+- Confirmation: five runs of 60 s at the highest rate the search passed. If one of them is not sustained, the rate is
+  lowered by 200 and five runs start again, at most 15 times. The maximum is the highest rate at which all five runs
+  are sustained.
+- Pause: each run that is not sustained is followed by a pause of 70 s. An overloaded DEP starts additional threads
+  in its cached thread pool, which end only after 60 s idle. `run.log` records the thread counts of the JVMs before
+  and after each pause.
+- Bandwidth test: after the ladder, iperf3 sends for 30 s without a rate limit (`-b 0`) and without the concurrent
+  RTT benchmark. The received throughput is what the DEPs deliver under overload. `--bandwidth-only` runs only the
+  warm-up and this test.
+- Results (`summary.json`): per variant, the highest rate the search passed (`ladder_maximum`) and the maximum
+  (`maximum`). Per run (`runs`), the lost and sent datagrams, the loss in %, whether it was sustained, and the
+  median, 99th percentile, maximum, and number within 6 ms of the concurrent exchanges. For the bandwidth test
+  (`bandwidth`), the sent and received throughput of the UDP payload in Mbit/s and in frames/s, and the loss in %.
+- Files: `iperf/c_<variant>_<rate>_<run>.json` and `c_<variant>_<rate>_<run>_rtt.json`, where `<run>` is `warmup`,
+  `search`, `retry`, or `max0` to `max4`, and `iperf/c_<variant>_bandwidth.json`.
+- Duration: about 2.9 h for the four variants with a cached thread pool in the DEPs (without the bandwidth test).
+
+Table 4 of the manuscript (`results/2026-11-29_10-55/C`) was measured with the previous procedure (revision
+`dcda38a`): HMAC only, without `static-noop`; a discarded run at 4000 frames/s; runs of 60 s at 600, 1200, 1800,
+2400, 3000, 4000, and 4800 frames/s, then steps of 1000 until a run was not sustained (cap 40000), then steps of 200
+from the last sustained rate; five runs each at 4000 and 4800 frames/s (80 samples per cycle at 50 and 60 Hz); and
+the confirmation as above, lowering the rate at most 5 times.
 
 ## Campaigns
 
