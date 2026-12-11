@@ -33,8 +33,10 @@ The additional addresses of huckleberry are added by the runner at the start of 
 end (`ip addr`, not persistent). All components and measurement programs run with real-time round-robin scheduling
 at priority 99 on the cores 1-3 (`sudo chrt -r 99 taskset -c 1-3`), as core 0 handles the interrupts of the network
 interfaces (see "Running the Components" in the main README). The runner sets the CPU frequency governor of all
-cores of all five Raspberry Pi to `performance`, i.e. a fixed clock of 2.4 GHz, at each start of the components, and
-restores the default `ondemand` at the end of each experiment (`Testbed.set_governor`, not persistent). The
+cores of all five Raspberry Pi to `performance`, i.e. a fixed clock of 2.4 GHz, at each start of the components:
+on the DEPs and the host of the PDP, PASP, and AASP before the components start, as they check it when they start,
+and on the entities afterwards, as the workstation reaches them only while the DEPs run. It restores the default
+`ondemand` at the end of each experiment (`Testbed.set_governor`, not persistent). The
 campaigns up to `2026-11-29_08-39` ran with `ondemand`, which varies the clock between 1.5 and 2.4 GHz. The runner
 also switches off the generic receive offload (GRO) of both interfaces of both DEPs before it starts them, and
 switches it on again at the end of each experiment (`Testbed.set_receive_offload`, not persistent), as the DEPs

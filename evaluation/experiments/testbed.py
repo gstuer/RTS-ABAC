@@ -153,6 +153,8 @@ class Testbed:
         crypto = "--authentication localhost --crypto %s" % CRYPTO[self.crypto]
         # The logs of the previous start must not be collected for this one
         self.pi(HUCK, ": > pasp.log; : > aasp.log; : > pdp.log; : > pdp-verifier.log; true")
+        # Before the components start, as they check the governor of their host when they start
+        self.set_governor(GOVERNOR, required=True, hosts=(DEP1, DEP2, HUCK))
         if not forward:
             self.aliases(True)
             self.set_policies(policies, tag)
@@ -175,7 +177,7 @@ class Testbed:
                         % (PDP, crypto, "-f" if forward else "", dep_arguments), "pep.log")
         time.sleep(8)
         # Only now, as the workstation reaches the entities only while the DEPs run
-        self.set_governor(GOVERNOR, required=True)
+        self.set_governor(GOVERNOR, required=True, hosts=(ACTIVE, PASSIVE))
         self.copy_tools()
         self.start_passive()
         self.log("started", tag, "| DEP 1:", self.pi(DEP1, "P=$(pgrep -x java); echo $(ps -o cls=,rtprio= -p $P) cores"
@@ -204,10 +206,10 @@ class Testbed:
             self.set_receive_offload(DEFAULT_RECEIVE_OFFLOAD, required=False)
             self.aliases(False)
 
-    def set_governor(self, governor, required):
-        """Sets the CPU frequency governor of all cores of all Raspberry Pi (not persistent) and logs each change.
+    def set_governor(self, governor, required, hosts=(DEP1, DEP2, ACTIVE, PASSIVE, HUCK)):
+        """Sets the CPU frequency governor of all cores of the given Raspberry Pi (not persistent) and logs each change.
         If required, a host whose governor differs afterwards, e.g. as it is unreachable, aborts the configuration."""
-        for host in (DEP1, DEP2, ACTIVE, PASSIVE, HUCK):
+        for host in hosts:
             state = self.pi(host, "g=/sys/devices/system/cpu/cpu*/cpufreq/scaling_governor; grep -qv '^%s$' $g &&"
                                   " { echo %s | sudo tee $g > /dev/null; echo changed $(vcgencmd measure_clock arm); };"
                                   " echo $(sort -u $g)" % (governor, governor)).splitlines()
