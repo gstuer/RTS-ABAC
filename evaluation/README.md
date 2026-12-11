@@ -57,7 +57,7 @@ Options: `--only=D,B,A,C` runs a subset, `--dry` runs shortened versions (into `
    so that a failing experiment does not prevent the following ones;
 4. stops all components and entities, restores the default governor, and removes the additional addresses.
 
-A full campaign takes about 7.8 h. Each experiment can also be run on its own:
+A full campaign takes more than 8 h. Each experiment can also be run on its own:
 `python3 exp_<x>.py <output directory> [--dry]`.
 
 ## Results Layout
