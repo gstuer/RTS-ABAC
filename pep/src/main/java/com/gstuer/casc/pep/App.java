@@ -1,5 +1,6 @@
 package com.gstuer.casc.pep;
 
+import com.gstuer.casc.common.HostConfigurationCheck;
 import com.gstuer.casc.common.cryptography.Authenticator;
 import com.gstuer.casc.common.cryptography.AuthenticatorFactory;
 import com.gstuer.casc.pep.access.AuthorizationManager;
@@ -84,6 +85,10 @@ public class App {
             System.err.println("Setting up interfaces failed: " + exception.getMessage());
             return;
         }
+        HostConfigurationCheck.warnIfMisconfigured(List.of(insecureNetworkInterface.getName(),
+                secureNetworkInterface.getName()));
+        ReceiveOffloadCheck.warnIfMerging(insecureNetworkInterface.getName());
+        ReceiveOffloadCheck.warnIfMerging(secureNetworkInterface.getName());
 
         // Parse authorization authority (PDP) address from command line arguments
         InetAddress authorizationAuthority;

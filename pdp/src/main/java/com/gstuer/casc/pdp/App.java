@@ -1,5 +1,6 @@
 package com.gstuer.casc.pdp;
 
+import com.gstuer.casc.common.HostConfigurationCheck;
 import com.gstuer.casc.common.cryptography.Authenticator;
 import com.gstuer.casc.common.cryptography.AuthenticatorFactory;
 import com.gstuer.casc.common.egress.AccessControlMessageEgressHandler;
@@ -77,6 +78,7 @@ public class App {
             System.err.println("Resolving a hostname failed: " + exception.getMessage());
             return;
         }
+        HostConfigurationCheck.warnIfMisconfigured(HostConfigurationCheck.interfacesOf(bindAddress));
 
         // Parse authenticator from command line arguments
         Optional<Authenticator<?, ?>> optionalAuthenticator = AuthenticatorFactory.createByIdentifier(commandLine.getOptionValue("crypto"));

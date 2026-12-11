@@ -21,6 +21,10 @@ LINGON, GOOSE = "2c:cf:67:a8:51:24", "2c:cf:67:a8:51:7e"
 RT = "sudo chrt -r 99 taskset -c 1-3"
 # CPU frequency governor during the measurements; the default governor of the Raspberry Pi OS is restored afterwards
 GOVERNOR, DEFAULT_GOVERNOR = "performance", "ondemand"
+# Generic receive offload (GRO) of both interfaces of the DEPs during the measurements: with GRO, the kernel merges
+# received TCP segments into packets that exceed the MTU, which a DEP cannot forward. The default of the Raspberry Pi OS
+# is restored afterwards.
+RECEIVE_OFFLOAD, DEFAULT_RECEIVE_OFFLOAD = "off", "on"
 SSH = ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=8"]
 SCP = ["scp", "-q", "-o", "BatchMode=yes"]
 CRYPTO = {"None": "NoOperation", "NoOp": "NoOperation", "HMAC": "HmacSHA512/256", "Ed25519": "Ed25519",
@@ -149,6 +153,8 @@ class Testbed:
         crypto = "--authentication localhost --crypto %s" % CRYPTO[self.crypto]
         # The logs of the previous start must not be collected for this one
         self.pi(HUCK, ": > pasp.log; : > aasp.log; : > pdp.log; : > pdp-verifier.log; true")
+        # Before the components start, as they check the governor of their host when they start
+        self.set_governor(GOVERNOR, required=True, hosts=(DEP1, DEP2, HUCK))
         if not forward:
             self.aliases(True)
             self.set_policies(policies, tag)
@@ -164,12 +170,14 @@ class Testbed:
             if verifier:
                 self.launch(HUCK, "pdp.jar %s --pasp %s --bind %s" % (crypto, PASP, VERIFIER), "pdp-verifier.log")
             time.sleep(6)
+        # Before the DEPs start, so that they never capture merged packets
+        self.set_receive_offload(RECEIVE_OFFLOAD, required=True)
         for host in (DEP1, DEP2):
             self.launch(host, "pep.jar -i eth0 -s eth1 --authorization %s %s %s %s"
                         % (PDP, crypto, "-f" if forward else "", dep_arguments), "pep.log")
         time.sleep(8)
         # Only now, as the workstation reaches the entities only while the DEPs run
-        self.set_governor(GOVERNOR, required=True)
+        self.set_governor(GOVERNOR, required=True, hosts=(ACTIVE, PASSIVE))
         self.copy_tools()
         self.start_passive()
         self.log("started", tag, "| DEP 1:", self.pi(DEP1, "P=$(pgrep -x java); echo $(ps -o cls=,rtprio= -p $P) cores"
@@ -195,12 +203,13 @@ class Testbed:
             self.collect_logs()
             self.set_governor(DEFAULT_GOVERNOR, required=False)
             self.stop_components()
+            self.set_receive_offload(DEFAULT_RECEIVE_OFFLOAD, required=False)
             self.aliases(False)
 
-    def set_governor(self, governor, required):
-        """Sets the CPU frequency governor of all cores of all Raspberry Pi (not persistent) and logs each change.
+    def set_governor(self, governor, required, hosts=(DEP1, DEP2, ACTIVE, PASSIVE, HUCK)):
+        """Sets the CPU frequency governor of all cores of the given Raspberry Pi (not persistent) and logs each change.
         If required, a host whose governor differs afterwards, e.g. as it is unreachable, aborts the configuration."""
-        for host in (DEP1, DEP2, ACTIVE, PASSIVE, HUCK):
+        for host in hosts:
             state = self.pi(host, "g=/sys/devices/system/cpu/cpu*/cpufreq/scaling_governor; grep -qv '^%s$' $g &&"
                                   " { echo %s | sudo tee $g > /dev/null; echo changed $(vcgencmd measure_clock arm); };"
                                   " echo $(sort -u $g)" % (governor, governor)).splitlines()
@@ -208,6 +217,21 @@ class Testbed:
                 self.log("governor of", host, "set to", state[-1], "|", state[0].split(" ", 1)[1])
             if required and (not state or state[-1] != governor):
                 raise RuntimeError("governor of %s is %r instead of %s" % (host, state[-1] if state else None, governor))
+
+    def set_receive_offload(self, state, required):
+        """Switches the generic receive offload (GRO) of both interfaces of both DEPs on or off (not persistent) and
+        logs each change. If required, an interface whose offload differs afterwards aborts the configuration."""
+        for host in (DEP1, DEP2):
+            for interface in ("eth0", "eth1"):
+                query = r"sudo ethtool -k %s | sed -n 's/^generic-receive-offload: \([a-z]*\).*/\1/p'" % interface
+                lines = self.pi(host, "s=$(%s); [ \"$s\" != %s ] &&"
+                                      " { sudo ethtool -K %s gro %s; echo changed from $s; }; %s"
+                                % (query, state, interface, state, query)).splitlines()
+                if lines and lines[0].startswith("changed"):
+                    self.log("receive offload of", host, interface, "set to", lines[-1], "|", lines[0])
+                if required and (not lines or lines[-1] != state):
+                    raise RuntimeError("receive offload of %s %s is %r instead of %s"
+                                       % (host, interface, lines[-1] if lines else None, state))
 
     # -- measurements ---------------------------------------------------------------------------------------------
     def rtt(self, label, readings, pause=0.0, receive_timeout=5.0, per_exchange=0.002, port=8000):
